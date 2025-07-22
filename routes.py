@@ -19,10 +19,12 @@ logger = logging.getLogger(__name__)
 async def unified_chat_endpoint(
     request: ChatRequest,
     fastapi_request: Request,
-    username: str = Depends(verify_basic_auth)
+    # username: str = Depends(verify_basic_auth)
 ):
     with lock:
         id_student_course = request.id_student_course
+
+        #  Redundant check for id_student_course
         if not id_student_course:
             raise HTTPException(status_code=400, detail="Missing id_student_course")
 
@@ -104,7 +106,7 @@ async def unified_chat_endpoint(
 async def get_conversation_history(
     id_student_course: str,
     convo_id: str,
-    username: str = Depends(verify_basic_auth)
+    # username: str = Depends(verify_basic_auth)
 ):
     # Validate conversation ownership
     convo = await convo_collection.find_one({

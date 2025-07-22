@@ -5,10 +5,11 @@ from vector_store import vector_store
 from text_processing import extract_text_from_pptx  # Your updated extraction function
 import boto3
 import os
-from dotenv import load_dotenv
+from dotenv import load_dotenv , find_dotenv
+from middleware.auth import BearerAuthMiddleware
 
-load_dotenv()
-                                                                                                                        
+load_dotenv(find_dotenv())
+                                                                                                                       
 # Setup S3 client
 s3_client = boto3.client(
     "s3",
@@ -19,8 +20,19 @@ s3_client = boto3.client(
 S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME")
 S3_PPTX_FOLDER = os.getenv("S3_PPTX_FOLDER")
 
+# Configuration
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")  # Use environment variable in production
+ALGORITHM = "HS256"
+
 app = FastAPI()
 app.include_router(router)
+
+app.add_middleware(
+    BearerAuthMiddleware,
+    secret_key=JWT_SECRET_KEY,
+    algorithm=ALGORITHM,
+)
+
 
 @app.on_event("startup")
 async def on_startup():
