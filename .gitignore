@@ -1,0 +1,4 @@
+# Environment variables
+.env
+# Bot storage directory
+bot_storage/
