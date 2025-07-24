@@ -3,7 +3,7 @@
 .env.*
 
 # Bot storage directory
-bot_storage/
+Bot_storage/
 
 # Python
 __pycache__/
@@ -55,3 +55,6 @@ coverage.xml
 *.log
 logs/
 log/
+
+# Cert files
+/certs

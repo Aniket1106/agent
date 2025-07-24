@@ -1,12 +1,13 @@
 from fastapi import FastAPI
-from routes import router
-from db import startup_db, mongo_db
-from vector_store import vector_store
-from text_processing import extract_text_from_pptx  # Your updated extraction function
+from routers.routes import router
+from db.db import startup_db, mongo_db
+from Utils.vector_store import vector_store
+from Utils.text_processing import extract_text_from_pptx  # Your updated extraction function
 import boto3
 import os
 from dotenv import load_dotenv , find_dotenv
 from middleware.auth import BearerAuthMiddleware
+
 
 load_dotenv(find_dotenv())
                                                                                                                        

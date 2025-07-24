@@ -6,7 +6,7 @@ import pytesseract
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.schema import Document
 
-from file_utils1 import (
+from Utils.file_utils1 import (
     calculate_file_hash_from_bytes,
     is_file_processed,
     get_all_processed_hashes

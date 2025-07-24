@@ -48,13 +48,11 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
             
             # Add user info to request state
             request.state.user = payload
-            request.state.user_id = payload.get("sub")
-
-            # additional check if needed
-            if not request.state.user_id:
+            request.state.id_student_course = payload.get("sub")
+            if not request.state.id_student_course:
                 return JSONResponse(
                     status_code=401,
-                    content={"detail": "User ID not found in token"},
+                    content={"detail": "sub (user ID) not found in token"},
                     headers={"WWW-Authenticate": "Bearer"},
                 )
             
@@ -74,3 +72,4 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
         # Continue to endpoint
         response = await call_next(request)
         return response
+ 

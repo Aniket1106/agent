@@ -79,9 +79,6 @@ Bot/
 
     # Google Gemini API
     GOOGLE_API_KEY=your_google_api_key
-
-    # JWT Configuration
-    JWT_SECRET_KEY=your_jwt_secret_key
     ```
 
 5. Run the FastAPI app:
