@@ -17,3 +17,4 @@ services:
       --port 7001
       --ssl-keyfile ${SSL_KEYFILE}
       --ssl-certfile ${SSL_CERTFILE}
+      --ssl-chainfile ${SSL_CHAINFILE}
