@@ -1,11 +1,11 @@
-# Bot
+# Ava Chatbot API
 
-This project is a Python-based application for chat, AWS S3-based PPTX text extraction, vector storage, and LLM-powered Q&A. It features a FastAPI backend, MongoDB for chat history, and ChromaDB for vector storage. Docker support is provided for easy deployment.
+Ava Chatbot API is a Python-based FastAPI application for intelligent chat, AWS S3-based PPTX text extraction (with OCR for images), vector storage using ChromaDB, and LLM-powered Q&A using Google Gemini. It supports MongoDB for chat history and is fully containerized with Docker.
 
 ## Features
 
-- FastAPI backend with `/chat` and `/new_chat` endpoints
-- HTTP Basic Authentication for all API endpoints
+- FastAPI backend with `/chat` and `/chat-history` endpoints
+- JWT Bearer authentication middleware for all API endpoints
 - MongoDB for chat and message storage
 - ChromaDB vector store for document search
 - PPTX text extraction from S3 (with OCR for images)
@@ -15,24 +15,32 @@ This project is a Python-based application for chat, AWS S3-based PPTX text extr
 ## Project Structure
 
 ```
-Bot/
-  ├── Bot_storage/       # Persistent vector store and binary data
-  │   └── <uuid>/        # ChromaDB data files (auto-generated)
-  ├── chat.py            # Chat-related logic
-  ├── config.py          # Configuration settings
-  ├── docker-compose.yml # Docker Compose setup
-  ├── Dockerfile         # Dockerfile for containerization
-  ├── main.py            # FastAPI app entrypoint
-  ├── file_utils1.py     # File and S3 utility functions
-  ├── llm_chain.py       # LLM and embedding logic
-  ├── requirements.txt   # Python dependencies
-  ├── search.py          # Search utilities
-  ├── text_processing.py # PPTX text extraction and processing
-  ├── vector_store.py    # ChromaDB vector store setup
-  ├── routes.py          # API route definitions
-  ├── auth_http.py       # HTTP Basic Auth logic
-  ├── models.py          # Pydantic models for API
-  └── ...
+ava-chatbotapi/
+├── app/
+│   └── main.py                # FastAPI app entrypoint
+├── Bot_storage/               # Persistent vector store and binary data
+├── Utils/
+│   ├── chat.py                # Chat history utilities
+│   ├── file_utils1.py         # File and S3 utility functions
+│   ├── llm_chain.py           # LLM and embedding logic
+│   ├── prompt.py              # Prompt template for LLM
+│   ├── search.py              # Hybrid search utilities
+│   ├── text_processing.py     # PPTX text extraction and processing
+│   └── vector_store.py        # ChromaDB vector store setup
+├── db/
+│   └── db.py                  # MongoDB connection and collections
+├── routers/
+│   ├── models.py              # Pydantic models for API
+│   └── routes.py              # API route definitions
+├── middleware/
+│   ├── __init__.py
+│   └── auth.py                # JWT Bearer Auth middleware
+├── config.py                  # Configuration settings
+├── requirements.txt           # Python dependencies
+├── Dockerfile                 # Dockerfile for containerization
+├── docker-compose.yml         # Docker Compose setup
+├── README.md                  # Project documentation
+└── ...
 ```
 
 ## Getting Started
@@ -41,31 +49,32 @@ Bot/
 
 - Python 3.8+
 - Tesseract OCR (for image text extraction)
+- MongoDB (local or remote)
 - (Optional) Docker
 
 ### Installation
 
-1. Clone the repository:
+1. **Clone the repository:**
     ```sh
     git clone https://github.com/<your-username>/<your-repo>.git
-    cd <your-repo>
+    cd ava-chatbotapi
     ```
 
-2. Install Python dependencies:
+2. **Install Python dependencies:**
     ```sh
     pip install -r requirements.txt
     ```
 
-3. Install Tesseract OCR:
+3. **Install Tesseract OCR:**
     - **Windows:** Download from [here](https://github.com/tesseract-ocr/tesseract/wiki)
     - **Linux:** `sudo apt-get install tesseract-ocr`
     - **macOS:** `brew install tesseract`
 
-4. Set up your `.env` file in the project root with the following variables:
+4. **Set up your `.env` file in the project root:**
     ```env
-    # Authentication
-    AUTH_USERNAME=your_username
-    AUTH_PASSWORD=your_password
+    # JWT Auth
+    JWT_SECRET_KEY=your_jwt_secret
+    ALGORITHM=HS256
 
     # MongoDB
     MONGODB_URI=mongodb://localhost:27017
@@ -81,46 +90,46 @@ Bot/
     GOOGLE_API_KEY=your_google_api_key
     ```
 
-5. Run the FastAPI app:
+5. **Run the FastAPI app:**
     ```sh
-    uvicorn main:app --reload --port 8001
+    uvicorn app.main:app --reload --port 7001
     ```
 
-6. Open your browser and go to:
+6. **Open your browser and go to:**
     ```
-    http://localhost:8001/docs
+    http://localhost:7001/docs
     ```
     to access the interactive API documentation (Swagger UI).
 
 ### Using Docker
 
-1. Build and run with Docker Compose:
+1. **Build and run with Docker Compose:**
     ```sh
     docker-compose up --build
     ```
-    This will map the app to `http://localhost:8001` by default.
+    The app will be available at `https://localhost:7001` (with SSL if certs are provided).
 
 ## API Authentication
 
-All endpoints are protected with HTTP Basic Authentication.
+All endpoints are protected with JWT Bearer authentication.
 
-- Credentials are loaded from environment variables (`AUTH_USERNAME`, `AUTH_PASSWORD`).
-- To test endpoints in Swagger UI (`/docs`), click "Authorize" and enter your credentials.
+- Pass your JWT token in the `Authorization: Bearer <token>` header.
 - Example with curl:
     ```sh
-    curl -u your_username:your_password -X POST http://localhost:8001/chat -d '{"query": "your question"}' -H "Content-Type: application/json"
+    curl -H "Authorization: Bearer <your_token>" -X POST https://localhost:7001/chat -d '{"query": "your question"}' -H "Content-Type: application/json"
     ```
 
 ## API Endpoints
 
-- `POST /chat` — Chat with the LLM (requires JSON body: `{ "query": "..." }`)
-- `POST /new_chat` — Start a new chat session (returns a new conversation ID)
+- `POST /chat` — Chat with the LLM (requires JSON body: `{ ... }`)
+- `GET /chat-history/{id_student_course}/{convo_id}` — Retrieve chat history for a conversation
+- `POST /history/summary/{id_student_course}` — Get summary of all conversations for a user
 
 ## MongoDB Setup
 
-- You must have a running MongoDB instance (local or remote).
+- You must have a running MongoDB instance.
 - Set `MONGODB_URI` and `MONGODB_DB` in your `.env` file.
-- Collections `chat_conversations` and `chat_messages` are created automatically.
+- Collections `chat_conversation` and `chat_message` are created automatically.
 
 ## S3 & PPTX Extraction
 
@@ -146,4 +155,4 @@ All endpoints are protected with HTTP Basic Authentication.
 
 ## License
 
-Specify your license here (e.g., MIT, Apache 2.0, etc.) 
+Specify your license here (e.g., MIT, Apache 2.0, etc.)
