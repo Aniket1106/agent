@@ -6,7 +6,7 @@ import pytesseract
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.schema import Document
 
-from file_utils1 import (
+from Utils.file_utils1 import (
     calculate_file_hash_from_bytes,
     is_file_processed,
     get_all_processed_hashes
@@ -21,16 +21,18 @@ def extract_text_from_image(image_blob):
         return ""
 
 def extract_text_from_pptx(vector_store, s3_client, bucket, folder_prefix):
-    from boto3 import client
     documents = []
 
-    # ✅ Build hash set once
     processed_hashes = get_all_processed_hashes(vector_store)
 
-    # List files from S3
     response = s3_client.list_objects_v2(Bucket=bucket, Prefix=folder_prefix)
+    contents = response.get("Contents")
+    if not contents:
+        print(f"📂 No PPTX files found in {bucket}/{folder_prefix}")
+        return []
+
     pptx_keys = [
-        obj["Key"] for obj in response.get("Contents", [])
+        obj["Key"] for obj in contents
         if obj["Key"].endswith(".pptx")
     ]
 
@@ -40,7 +42,9 @@ def extract_text_from_pptx(vector_store, s3_client, bucket, folder_prefix):
         file_hash = calculate_file_hash_from_bytes(file_bytes)
 
         if is_file_processed(file_hash, processed_hashes):
-            continue  # 🔁 skip
+            continue
+
+        print(f"📝 Processing new file: {key}")
 
         try:
             prs = Presentation(io.BytesIO(file_bytes))
@@ -63,10 +67,14 @@ def extract_text_from_pptx(vector_store, s3_client, bucket, folder_prefix):
                         print(f"Error on slide {slide_num+1} in {key}: {e}")
 
             if not full_text.strip():
-                print(f"Slide {slide_num+1} in '{key}' is empty.")
+                print(f"⚠️ Slide {slide_num+1} in '{key}' is empty.")
                 continue
 
-            chunks = RecursiveCharacterTextSplitter(chunk_size=1200, chunk_overlap=500).split_text(full_text)
+            chunks = RecursiveCharacterTextSplitter(
+                chunk_size=1200,
+                chunk_overlap=500
+            ).split_text(full_text)
+
             for i, chunk in enumerate(chunks):
                 metadata = {
                     "file_name": key.split("/")[-1],
@@ -79,4 +87,3 @@ def extract_text_from_pptx(vector_store, s3_client, bucket, folder_prefix):
 
     print(f"✅ Extracted {len(documents)} new chunks.")
     return documents
-    

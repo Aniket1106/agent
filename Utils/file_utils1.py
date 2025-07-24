@@ -1,26 +1,3 @@
-# import os
-# import hashlib
-# from config import PDF_DIR
-
-# def calculate_file_hash(file_path):
-#     hasher = hashlib.md5()
-#     with open(file_path, 'rb') as f:
-#         hasher.update(f.read())
-#     return hasher.hexdigest()
-
-# def is_file_processed(file_hash, vector_store):
-#     for doc in vector_store.get()["metadatas"]:
-#         if doc.get("file_hash") == file_hash:
-#             return True
-#     return False
-
-# def fetch_existing_pptx():
-#     return [file for file in os.listdir(PDF_DIR) if file.endswith('.pptx')]
-
-
-
-
-# ------------------------------------------------------------------------------------------------#
 
 import hashlib
 from dotenv import load_dotenv

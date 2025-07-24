@@ -9,8 +9,11 @@ class ChatRequest(BaseModel):
     email: str
     programme_title: str
     programme_code: str
-    convo_id: Optional[str] = None  # Optional convo_id
+    convo_id: Optional[str] = None  # ✅ Optional for first message
+
 
 class ChatResponse(BaseModel):
     answer: str
     convo_id: str
+
+

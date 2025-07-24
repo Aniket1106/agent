@@ -26,11 +26,3 @@ llm = ChatGoogleGenerativeAI(
 embedding_model =  GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-exp-03-07")
 
 
-# we have to keep the updated knowledge about aws-Done 
-# add more knowledge about aws which is not present in our data-Done
-# remove I couldn't find a direct reference in the documents, but here's a general explanation. senetn-done
-# remove Based on the documents sentence-Done
-# remove The document also contains sentence-Done
-# remove The document also contains sentence- Done
-# api till next week better ui design -Pending
-#Github-Donee
