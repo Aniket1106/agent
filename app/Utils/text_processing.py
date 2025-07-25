@@ -8,7 +8,7 @@ from langchain.schema import Document
 from PyPDF2 import PdfReader
 from docx import Document as DocxDocument
 
-from Utils.file_utils1 import (
+from app.Utils.file_utils1 import (
     calculate_file_hash_from_bytes,
     is_file_processed,
     get_all_processed_hashes
