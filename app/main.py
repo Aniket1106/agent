@@ -4,18 +4,17 @@ import os
 import boto3
 from dotenv import load_dotenv, find_dotenv
 from fastapi import FastAPI
-
-from route.routes import router
-from db.db import startup_db, mongo_db
-from Utils.vector_store import vector_store
-from Utils.file_utils1 import (
+from app.routers.routes import router
+from app.db.db import startup_db, mongo_db
+from app.Utils.vector_store import vector_store
+from app.Utils.file_utils1 import (
     get_all_processed_hashes,
     is_file_processed,
     calculate_file_hash_from_bytes,
     fetch_existing_pptx
 )
-from Utils.text_processing import extract_text_from_files # ✅ Only import once
-from middleware.auth import BearerAuthMiddleware
+from app.Utils.text_processing import extract_text_from_files # ✅ Only import once
+from app.middleware.auth import BearerAuthMiddleware
 
 # Load environment variables
 load_dotenv(find_dotenv())

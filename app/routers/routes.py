@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic.v1 import JsonError
-from app.route.models import (
+from app.routers.models import (
     ChatRequest, ChatResponse
     
 )
