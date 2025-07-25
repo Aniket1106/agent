@@ -7,5 +7,15 @@ LLM_PARAMS = {
     "frequency_penalty": 0,
     "presence_penalty": 0
 }
+from pydantic import BaseSettings
 
+class Settings(BaseSettings):
+    app_name: str = "My FastAPI App"
+    app_version: str = "1.0.0"
+    debug: bool = True  # Used for uvicorn reload
+
+    class Config:
+        env_file = ".env"
+
+settings = Settings()
 

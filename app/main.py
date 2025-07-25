@@ -2,6 +2,7 @@ import threading
 import time
 import os
 import boto3
+from config import settings 
 from dotenv import load_dotenv, find_dotenv
 from fastapi import FastAPI
 from app.routers.routes import router
@@ -61,3 +62,12 @@ async def on_startup():
 
     thread = threading.Thread(target=monitor_s3_and_vectorstore, daemon=True)
     thread.start()
+
+
+@app.get("/")
+async def root():
+    return {
+        "message": f"{settings.app_name} is running!",
+        "version": settings.app_version,
+        "status": "healthy"
+    }
