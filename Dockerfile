@@ -22,8 +22,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # Expose HTTPS port
-EXPOSE 7001
+EXPOSE 8001
 
 # Use shell form CMD so $SSL_KEYFILE etc. are expanded by shell (from docker-compose env)
-CMD uvicorn app.main:app --host 0.0.0.0 --port 7001 
+CMD uvicorn app.main:app --host 0.0.0.0 --port 8001 
     

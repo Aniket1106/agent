@@ -14,7 +14,7 @@ services:
     command: >
       uvicorn app.main:app
       --host 0.0.0.0
-      --port 7001
+      --port 8001
       --ssl-keyfile ${SSL_KEYFILE}
       --ssl-certfile ${SSL_CERTFILE}
       --ssl-chainfile ${SSL_CHAINFILE}
