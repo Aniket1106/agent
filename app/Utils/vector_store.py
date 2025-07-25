@@ -1,6 +1,6 @@
 from langchain_chroma import Chroma
 from config import CHROMA_DB_DIR
-from Utils.llm_chain import embedding_model
+from app.Utils.llm_chain import embedding_model
 
 
 

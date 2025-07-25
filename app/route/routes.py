@@ -1,20 +1,20 @@
 from fastapi import APIRouter, Request, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic.v1 import JsonError
-from route.models import (
+from app.route.models import (
     ChatRequest, ChatResponse
     
 )
-from middleware.auth import BearerAuthMiddleware
+from app.middleware.auth import BearerAuthMiddleware
 
 from uuid import uuid4
 import datetime
-from db.db import convo_collection, message_collection
+from app.db.db import convo_collection, message_collection
 
-from Utils.prompt import prompt
-from Utils.llm_chain import llm
-from Utils.search import hybrid_search
-from Utils.vector_store import vector_store
+from app.Utils.prompt import prompt
+from app.Utils.llm_chain import llm
+from app.Utils.search import hybrid_search
+from app.Utils.vector_store import vector_store
 
 import threading
 import logging
