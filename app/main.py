@@ -67,7 +67,7 @@ async def on_startup():
 @app.get("/")
 async def root():
     return {
-        "message": f"{settings.app_name} is running!",
-        "version": settings.app_version,
+        "message": "MyApp is running!",
+        "version": "1.0.0",
         "status": "healthy"
     }
