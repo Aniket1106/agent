@@ -2,7 +2,7 @@ import threading
 import time
 import os
 import boto3
-from config import settings 
+
 from dotenv import load_dotenv, find_dotenv
 from fastapi import FastAPI
 from app.routers.routes import router
