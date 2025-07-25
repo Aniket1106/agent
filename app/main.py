@@ -5,7 +5,7 @@ import boto3
 from dotenv import load_dotenv, find_dotenv
 from fastapi import FastAPI
 
-from routers.routes import router
+from route.routes import router
 from db.db import startup_db, mongo_db
 from Utils.vector_store import vector_store
 from Utils.file_utils1 import (
@@ -14,7 +14,7 @@ from Utils.file_utils1 import (
     calculate_file_hash_from_bytes,
     fetch_existing_pptx
 )
-from Utils.text_processing import extract_text_from_pptx  # ✅ Only import once
+from Utils.text_processing import extract_text_from_files # ✅ Only import once
 from middleware.auth import BearerAuthMiddleware
 
 # Load environment variables
@@ -49,7 +49,7 @@ def monitor_s3_and_vectorstore():
     while True:
         try:
             print("🔁 Checking for new PPTX files in S3...")
-            extract_text_from_pptx(vector_store, s3_client, S3_BUCKET_NAME, S3_PPTX_FOLDER)
+            extract_text_from_files(vector_store, s3_client, S3_BUCKET_NAME, S3_PPTX_FOLDER)
         except Exception as e:
             print(f"❌ Error during background monitoring: {e}")
         time.sleep(600)  # Wait 10 minutes
