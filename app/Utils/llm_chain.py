@@ -23,6 +23,9 @@ llm = ChatGoogleGenerativeAI(
     
 )
 # ✅ Initialize embedding model
-embedding_model =  GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-exp-03-07")
+embedding_model =  GoogleGenerativeAIEmbeddings(
+    model="models/gemini-embedding-exp-03-07",
+    google_api_key=os.getenv("GOOGLE_API_KEY1"),
+)
 
 
