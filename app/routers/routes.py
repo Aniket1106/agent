@@ -89,12 +89,15 @@ async def unified_chat_endpoint(request: ChatRequest, fastapi_request: Request):
                 logger.exception("LLM generation failed")
                 error_msg = str(e).lower()
                 if "429" in error_msg or "rate limit" in error_msg or "quota" in error_msg:
-                    answer = (
-                        "⚠️ 429 Error: LLM resources are currently exhausted. "
-                        "Please try again later or contact the system administrator."
+                    raise HTTPException(
+                        status_code=503,
+                        detail="⚠️ LLM resources are currently exhausted. Please try again later."
                     )
                 else:
-                    answer = f"❌ An error occurred while generating the answer. Please try again.\nError: {e}"
+                    raise HTTPException(
+                        status_code=500,
+                        detail=f"❌ An error occurred while generating the answer. Error: {e}"
+                    )
 
         await message_collection.insert_one({
             "convo_id": convo_id,
