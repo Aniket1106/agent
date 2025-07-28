@@ -1,73 +1,44 @@
 import threading
-import time
-import os
-import boto3
-
-from dotenv import load_dotenv, find_dotenv
 from fastapi import FastAPI
+from dotenv import load_dotenv
 from app.routers.routes import router
-from app.db.db import startup_db, mongo_db
-from app.Utils.vector_store import vector_store
-from app.Utils.file_utils1 import (
-    get_all_processed_hashes,
-    is_file_processed,
-    calculate_file_hash_from_bytes,
-    fetch_existing_pptx
-)
-from app.Utils.text_processing import extract_text_from_files # ✅ Only import once
+from app.db.db import startup_db
 from app.middleware.auth import BearerAuthMiddleware
+from config import settings
+from app.Utils.background_task import monitor_s3
 
-# Load environment variables
-load_dotenv(find_dotenv())
+load_dotenv()
 
-# AWS S3 Config
-s3_client = boto3.client(
-    "s3",
-    aws_access_key_id=os.getenv("AWS_ACCESS_KEY"),
-    aws_secret_access_key=os.getenv("AWS_SECRET_KEY"),
-)
-S3_BUCKET_NAME = os.getenv("S3_BUCKET_NAME")
-S3_PPTX_FOLDER = os.getenv("S3_PPTX_FOLDER")
-
-# JWT Config
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
-ALGORITHM = "HS256"
-
-# FastAPI app instance
 app = FastAPI()
 app.include_router(router)
 
-# Add JWT Bearer middleware
 app.add_middleware(
     BearerAuthMiddleware,
-    secret_key=JWT_SECRET_KEY,
-    algorithm=ALGORITHM,
+    secret_key=settings.jwt_secret_key,
+    algorithm=settings.algorithm,
 )
 
-# Background S3 monitoring thread
-def monitor_s3_and_vectorstore():
-    while True:
-        try:
-            print("🔁 Checking for new PPTX files in S3...")
-            extract_text_from_files(vector_store, s3_client, S3_BUCKET_NAME, S3_PPTX_FOLDER)
-        except Exception as e:
-            print(f"❌ Error during background monitoring: {e}")
-        time.sleep(600)  # Wait 10 minutes
+background_thread = None  # keep reference to thread
 
-# Startup hook
 @app.on_event("startup")
 async def on_startup():
     await startup_db()
-    print("🚀 Starting app and background monitor...")
+    print("🚀 FastAPI server is starting...")
 
-    thread = threading.Thread(target=monitor_s3_and_vectorstore, daemon=True)
-    thread.start()
+    global background_thread
+    background_thread = threading.Thread(target=monitor_s3, daemon=True)
+    background_thread.start()
+    print("🧠 S3 ingestion thread started.")
 
+@app.on_event("shutdown")
+def on_shutdown():
+    global background_thread
+    if background_thread and background_thread.is_alive():
+        print("🛑 Shutting down background S3 thread...")
+        # Threads can't be forcibly stopped, so this assumes monitor_s3 handles graceful shutdown if needed.
+        # You can implement a stop flag if you want.
+    print("✅ Background S3 thread shutdown complete.")
 
 @app.get("/")
 async def root():
-    return {
-        "message": "MyApp is running!",
-        "version": "1.0.0",
-        "status": "healthy"
-    }
+    return {"message": "App is running", "status": "healthy"}

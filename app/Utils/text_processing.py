@@ -13,7 +13,7 @@ from app.Utils.file_utils1 import (
     is_file_processed,
     get_all_processed_hashes
 )
-
+    
 def extract_text_from_image(image_blob):
     try:
         img = Image.open(io.BytesIO(image_blob))
@@ -64,8 +64,8 @@ def extract_text_from_files(vector_store, s3_client, bucket, folder_prefix):
                         continue
 
                     chunks = RecursiveCharacterTextSplitter(
-                        chunk_size=512,
-                        chunk_overlap=250
+                        chunk_size=1250,
+                        chunk_overlap=500
                     ).split_text(slide_text)
 
                     for i, chunk in enumerate(chunks):
@@ -75,8 +75,10 @@ def extract_text_from_files(vector_store, s3_client, bucket, folder_prefix):
                             "chunk_index": i + 1,
                             "file_hash": file_hash
                         }
+                        print(f"🔹 Adding to vector store:\n - Chunk: {chunk[:100]}...\n - Metadata: {metadata}")
                         vector_store.add_texts(texts=[chunk], metadatas=[metadata])
                         documents.append(Document(page_content=chunk, metadata=metadata))
+
 
             elif file_type == "pdf":
                 reader = PdfReader(io.BytesIO(file_bytes))
@@ -90,8 +92,8 @@ def extract_text_from_files(vector_store, s3_client, bucket, folder_prefix):
 
             if file_type in ["pdf", "docx"] and full_text.strip():
                 chunks = RecursiveCharacterTextSplitter(
-                    chunk_size=512,
-                    chunk_overlap=250
+                    chunk_size=1250,
+                    chunk_overlap=500
                 ).split_text(full_text)
 
                 for i, chunk in enumerate(chunks):
@@ -100,6 +102,7 @@ def extract_text_from_files(vector_store, s3_client, bucket, folder_prefix):
                         "chunk_index": i + 1,
                         "file_hash": file_hash
                     }
+                    print(f"🔹 Adding to vector store:\n - Chunk: {chunk[:100]}...\n - Metadata: {metadata}")
                     vector_store.add_texts(texts=[chunk], metadatas=[metadata])
                     documents.append(Document(page_content=chunk, metadata=metadata))
 
