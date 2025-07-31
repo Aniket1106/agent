@@ -1,7 +1,7 @@
 import os
 from pinecone import Pinecone
 from langchain_pinecone import PineconeVectorStore
-from text_scripts_cron.llm_chain_text_scripts import embedding_model
+from app.Utils.llm_chain import embedding_model
 from dotenv import load_dotenv
 
 load_dotenv()
