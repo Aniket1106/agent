@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: bot
+    container_name: bot1
     ports:
       - "7001:7001"
     volumes:
