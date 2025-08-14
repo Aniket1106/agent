@@ -1,5 +1,11 @@
 from pydantic import BaseModel
 from typing import Optional
+from pydantic import BaseModel, Field, validator
+from datetime import datetime
+from typing import List, Dict, Union, Optional
+from typing_extensions import TypedDict, Annotated
+from langgraph.graph.message import add_messages
+
 
 class ChatRequest(BaseModel):
     query: str
@@ -17,3 +23,12 @@ class ChatResponse(BaseModel):
     convo_id: str
 
 
+# --- Messages model for state integration ---
+class Message(BaseModel):
+    role: str = Field(..., description="Message role", pattern="^(user|assistant)$")
+    content: str = Field(..., description="Message content", min_length=1)
+
+
+# --- State using ChatRequest messages ---
+class State(TypedDict):
+    messages: Annotated[List[Message], add_messages]

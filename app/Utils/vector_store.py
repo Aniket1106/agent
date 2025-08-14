@@ -10,22 +10,35 @@ def init_vector_store():
     try:
         api_key = os.getenv("PINECONE_API_KEY")
         index_name = os.getenv("PINECONE_INDEX_NAME")
+        
 
-        if not api_key or not index_name:
-            print("❌ Missing Pinecone API key or index name in environment variables.")
+        if not api_key:
+            print("❌ Missing Pinecone API key in environment variables.")
             return None
 
+        if not index_name:
+            print("❌ Missing Pinecone index name in environment variables.")
+            return None
+
+        # Initialize Pinecone client
         pc = Pinecone(api_key=api_key)
 
-        # 🔥 Directly connect to existing index
-        index = pc.Index(index_name)
+        # Check if index exists
+        existing_indexes = [i['name'] for i in pc.list_indexes()]
+        if index_name not in existing_indexes:
+            print(f"ℹ️ Index '{index_name}' not found. Please create it in your Pinecone console.")
+            return None
 
+        # No need to call pc.Index here — LangChain's Pinecone wrapper handles it
         vector_store = PineconeVectorStore(
-            index=index,
+            index_name=index_name,
             embedding=embedding_model,
+            pinecone_api_key=api_key,
         )
 
-        print("✅ Connected to existing Pinecone vector store.")
+        
+
+        print("✅ Connected to Pinecone vector store.")
         return vector_store
 
     except Exception as e:

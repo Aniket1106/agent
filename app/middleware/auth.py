@@ -22,7 +22,7 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
         
         # Get Authorization header
         auth_header = request.headers.get("Authorization")
-        
+        #When the Authorization header is not present bascially the Bearer or any other required header will be missing
         if not auth_header:
             return JSONResponse(
                 status_code=401,
@@ -55,13 +55,14 @@ class BearerAuthMiddleware(BaseHTTPMiddleware):
                     content={"detail": "sub (user ID) not found in token"},
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            
+         #Need to generate the token again with the sub field in the payload   
         except jwt.ExpiredSignatureError:
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Token has expired"},
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        #Invalid token is caught when the data is not valid or the data from the payload not matches
         except jwt.InvalidTokenError:
             return JSONResponse(
                 status_code=401,
