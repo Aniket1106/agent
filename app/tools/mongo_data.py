@@ -1,37 +1,151 @@
+# This file contains functions for interacting with MongoDB. Fetching the student journey document.and answer to user query.
+#Only MongoDB functions are included here.
 import os
-import motor.motor_asyncio as AsyncIOMotorClient
 import json
+import re
 from dotenv import load_dotenv
+from motor.motor_asyncio import AsyncIOMotorClient
+from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_core.messages import HumanMessage
+
 load_dotenv()
 
-#i want to create a agent that connects to mongo based on user queries and return data
-async def mongo_data(convo_id: str, id_student_course: str, query_input: str) -> str:
-    """MongoDB agent to handle queries based on natural language input."""
-    
-    MONGO_URI = os.getenv("MONGO_URI")
-    MONGO_DB = os.getenv("MONGO_DB")
-    MONGO_COLLECTION = os.getenv("MONGO_COLLECTION")
+# MongoDB config
+MONGO_URI = os.getenv("MONGO_URI")
+MONGO_DB = os.getenv("MONGO_DB")
+MONGO_COLLECTION = os.getenv("MONGO_COLLECTION")
 
-    client = AsyncIOMotorClient(MONGO_URI)
-    db = client[MONGO_DB]
-    collection = db[MONGO_COLLECTION]
+client = AsyncIOMotorClient(MONGO_URI)
+db = client[MONGO_DB]
+collection = db[MONGO_COLLECTION]  # ✅ make sure this is here at the top level
 
-    # Convert NL question to MongoDB query
-    mongo_query = {
-        "query": query_input  # This is a placeholder; actual conversion logic needed
-    }
 
-    cursor = collection.find(mongo_query)
-    results = await cursor.to_list(length=100)  # Fetch up to 100 documents
 
-    if not results:
-        return "No results found."
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 
-    # Create a human-readable summary
-    preview = {
-        "count": len(results),
-        "sample": results[:5]  # Show first 5 results as sample
-    }
 
-    return json.dumps(preview)  # Return as JSON string for readability
 
+llm_mongo = ChatGoogleGenerativeAI(
+    model="gemini-2.0-flash",
+    temperature=0,
+    google_api_key=GOOGLE_API_KEY,
+)
+
+# MySQL config
+MYSQL_HOST = os.getenv("MYSQL_HOST")
+MYSQL_PORT = int(os.getenv("MYSQL_PORT"))
+MYSQL_USERNAME = os.getenv("MYSQL_USERNAME")
+MYSQL_PASSWORD = os.getenv("MYSQL_PASSWORD")
+MYSQL_DATABASE = os.getenv("MYSQL_DATABASE")
+TABLE_NAME = os.getenv("TABLE_NAME")
+
+llm_sql = ChatGoogleGenerativeAI(
+    model="gemini-2.0-flash",
+    temperature=0,
+    google_api_key=GOOGLE_API_KEY,
+)
+
+
+async def fetch_journey_doc(id_student_course: str) -> dict:
+    query = {"id_student_course": int(id_student_course)} if id_student_course.isdigit() else {"id_student_course": id_student_course}
+    doc = await collection.find_one(query)
+    if not doc:
+        doc = await collection.find_one({"id_student_course": str(id_student_course)})
+    return doc or {}
+
+
+async def mongo_data(id_student_course: str, user_query: str) -> dict:
+    journey_doc = await fetch_journey_doc(id_student_course)
+    if not journey_doc:
+        return {}
+
+    journey_json_str = json.dumps(journey_doc, default=str)
+
+    prompt = f"""
+You are an intelligent query routing and answer generation agent.
+
+You have access to:
+1. MongoDB collection `student_programme_journey`
+   - Contains: overall programme status, current step, list of all actions, future events.
+2. MySQL table `{TABLE_NAME}`
+   - Contains: training dates, times, venues for classroom sessions.
+
+USER QUERY:
+\"\"\"{user_query}\"\"\"
+
+STUDENT JOURNEY JSON:
+{journey_json_str}
+
+Decision and extraction rules:
+---
+**TYPE 1 — Programme Journey Status**
+Trigger when query asks: 
+- "Where am I with the program?"
+- "How much more to learn?"
+- "What step am I on?"
+Steps:
+1. Look at `current_action` in the JSON.
+2. Find the action in `actions[]` whose `id_action` matches `current_action`.
+3. Extract the action's name/title and description if present.
+4. Respond in a human-readable sentence like: "You are currently at the '<Stage Name>' stage. <Description>"
+
+Output:
+{{
+  "source": "MONGO_ONLY",
+  "answer": "<human-readable programme stage>"
+}}
+
+---
+**TYPE 2 — Upcoming Programme Events**
+Trigger when query asks:
+- "What is the next coming on my program?"
+- "What is the next event in my programme?"
+Steps:
+1. In `actions[]`, find actions after the current action (based on sequence/order).
+2. Pick the next immediate action and its details.
+3. Respond in a human-readable sentence like: "Your next programme step is '<Stage Name>' scheduled after your current stage."
+
+Output:
+{{
+  "source": "MONGO_ONLY",
+  "answer": "<human-readable next step>"
+}}
+
+---
+**TYPE 3 — Classroom Training Info**
+Trigger when query asks:
+- "When is my next class?"
+- "Where is my training?"
+- "What time is my next classroom?"
+Steps:
+1. Identify the latest action containing `id_classroom_training` relevant to the query.
+2. Extract the list of unique `id_classroom_training` values.
+3. Pass them to MySQL for schedule lookup.
+
+Output:
+{{
+  "source": "SQL_REQUIRED",
+  "id_key": "id_classroom_training",
+  "ids": ["id1", "id2"]
+}}
+
+---
+Only return valid JSON in one of the above formats.
+Do not include explanations or extra keys.
+"""
+
+    response = await llm_mongo.agenerate([[HumanMessage(content=prompt)]])
+    answer = response.generations[0][0].text.strip()
+
+    # Extract JSON from LLM output
+    match = re.search(r"\{[\s\S]*\}", answer)
+    if match:
+        answer = match.group(0)
+
+    try:
+        json_output = json.loads(answer)
+        if json_output.get("ids"):
+            json_output["ids"] = list(dict.fromkeys(json_output["ids"]))  # deduplicate IDs
+        return json_output
+    except Exception:
+        return {}
