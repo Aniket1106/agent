@@ -9,7 +9,7 @@ from app.Utils.vector_store import init_vector_store
 from langchain_core.tools import tool
 import json
 import datetime
-
+from app.tools.chat_history import get_chat_history
 
 
 logging.basicConfig(level=logging.INFO)
@@ -30,12 +30,12 @@ async def rag(json_params: str) -> str:
     """RAG tool for retrieving relevant documents and generating responses."""
     try:
         params = json.loads(json_params)
+        convo_id = params.get("convo_id")
+        id_student_course = params.get("id_student_course")
+        query_input = (params.get("query_input") or "").strip()
+        chat_memory = await get_chat_history(convo_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload for RAG tool.")
-
-    convo_id = params.get("convo_id")
-    id_student_course = params.get("id_student_course")
-    query_input = (params.get("query_input") or "").strip()
 
     if not vs:
         logger.error("❌ RAG Vector store not initialized")
@@ -46,14 +46,7 @@ async def rag(json_params: str) -> str:
         raise HTTPException(status_code=400, detail="query_input cannot be empty.")
 
     try:
-        # Fetch chat history
-        
-        history_cursor = message_collection.find({"convo_id": convo_id}).sort("timestamp", -1).limit(CHAT_HISTORY_WINDOW)
-        messages = await history_cursor.to_list(length=CHAT_HISTORY_WINDOW)
-        messages.reverse()
-        chat_memory = "\n".join([f"{m['role'].capitalize()}: {m['message']}" for m in messages[:-1]])
-        
-
+    
         # Vector search
      
         docs = retriever.get_relevant_documents(query_input)
@@ -63,14 +56,8 @@ async def rag(json_params: str) -> str:
         else:
             context_text = "\n\n".join([doc.page_content for doc in docs])
             file_name = docs[0].metadata.get("file_name", "unknown_file")
-            
-
             # LLM prompt
-            
             enhanced_prompt = prompt(file_name, context_text, chat_memory, query_input)
-            
-
-           
             response = await llm.ainvoke(enhanced_prompt)
             answer = getattr(response, "content", str(response))
             if not answer:

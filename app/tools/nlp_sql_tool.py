@@ -96,7 +96,7 @@ async def sql_tool(json_params: str) -> str:
                             answer = response.generations[0][0].text.strip()
                         else:
                             answer = await generate_natural_answer(user_query, columns, results)
-                            logger.info(f"Generated natural answer: {answer}")
+                            
 
                     except Exception as e:
                         # ✅ Natural LLM-based error response

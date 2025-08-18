@@ -8,6 +8,8 @@ from app.tools.rag_tool import rag
 from app.tools.nlp_sql_tool import sql_tool
 import logging
 
+
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
@@ -38,7 +40,7 @@ Analyze the user’s question carefully and decide whether the answer should com
 (Examples: “How can I check my programme progress?”, “What topics are covered in AWS course?”, “How do I reset my password?”, “Tell me about Python basics”)
 
 If the question is about how to do something or seeks help/guidance, always choose RAG even if it relates to progress or courses.
-
+If the question is a follow-up question, consider the context and whether to use rag or sql_tool.
 Respond ONLY in JSON with format:
 {
   "tool_name": "<rag|sql_tool>",
