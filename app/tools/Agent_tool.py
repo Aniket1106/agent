@@ -6,8 +6,10 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, AI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from app.tools.rag_tool import rag
 from app.tools.nlp_sql_tool import sql_tool
+import logging
 
-print("🟢 Modules imported successfully")
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 # --- Custom state type ---
 class CustomState(TypedDict):
@@ -15,11 +17,13 @@ class CustomState(TypedDict):
     convo_id: str
     id_student_course: str
 
-print("🟢 CustomState typed dict defined")
+if not CustomState.__required_keys__:
+    logger.warning("⚠️ [AGENT] CustomState is missing required keys")
 
 # --- Tools ---
 tools = [rag, sql_tool]
-print("🟢 Tools bound to LLM")
+if not tools:
+    logger.warning("⚠️ [AGENT] No tools available for routing.")
 
 # --- Router system prompt ---
 ROUTER_SYSTEM_PROMPT = """
@@ -65,7 +69,9 @@ async def call_model(state: CustomState):
 
         # Call model
         response = await model.ainvoke(messages)
-        print(f"🔹 Model raw response: {response.content}")
+        if not response:
+            logger.warning("⚠️ [AGENT] Model response is empty.")
+            return {"messages": [], "tool_result": None, "routing_decision": None}
 
         # --- Clean JSON string ---
         content_str = response.content.strip()
@@ -82,7 +88,7 @@ async def call_model(state: CustomState):
             tool_name = data.get("tool_name")
             tool_input = data.get("tool_input")
         except Exception as e:
-            print(f"⚠️ Failed to parse model JSON: {e}")
+            logger.warning(f"⚠️ Failed to parse model JSON: {e}")
             return {
                 "messages": [AIMessage(content=f"Error parsing tool_call JSON: {e}")],
                 "tool_result": None,
@@ -104,8 +110,8 @@ async def call_model(state: CustomState):
                 "tool_result": None,
                 "routing_decision": tool_name
             }
-
-        print(f"🟢 Calling tool '{tool_name}' with payload: {tool_input_payload}")
+        if not tool_input:
+            logger.warning("⚠️ [AGENT] Empty tool_input for tool call")
 
         try:
             if hasattr(tool_func, "ainvoke") and asyncio.iscoroutinefunction(tool_func.ainvoke):
@@ -118,8 +124,13 @@ async def call_model(state: CustomState):
                 "tool_result": None,
                 "routing_decision": tool_name
             }
-
-        print(f"🟢 Tool '{tool_name}' output: {tool_output}")
+        if not tool_output:
+            logger.warning(f"⚠️ [AGENT] Tool '{tool_name}' returned no output.")
+            return {
+                "messages": [AIMessage(content=f"Tool '{tool_name}' returned no output.")],
+                "tool_result": None,
+                "routing_decision": tool_name
+            }
 
         return {
             "messages": [AIMessage(content=str(tool_output))],
@@ -129,7 +140,7 @@ async def call_model(state: CustomState):
 
     except Exception as e:
         import traceback
-        print(traceback.format_exc())
+        logger.error(traceback.format_exc())
         return {
             "messages": [AIMessage(content=f"Error in call_model: {e}")],
             "tool_result": None,
@@ -142,4 +153,5 @@ workflow.add_node("agent", call_model, is_async=True)
 workflow.add_edge(START, "agent")
 app = workflow.compile()
 
-print("🟢 Workflow compiled successfully")
+if not app:
+    logger.warning("⚠️ [AGENT] Workflow compilation failed.")   

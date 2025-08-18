@@ -1,0 +1,17 @@
+{
+    "view_classroom_trainings": {
+        "training_id": "varchar(50)",
+        "batch_id": "varchar(50)",
+        "product_name": "varchar(200)",
+        "category_name": "varchar(200)",
+        "location": "varchar(250)",
+        "trainer": "varchar(200)",
+        "start_date": "datetime",
+        "schedules": "varchar(500)",
+        "event_status": "varchar(20)",
+        "notes": "mediumtext",
+        "availability": "varchar(20)",
+        "end_date": "datetime",
+        "training_datetime": "mediumtext"
+    }
+}

@@ -6,7 +6,13 @@ from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI    
 from langchain_core.messages import HumanMessage
 from app.tools.mongo_data import mongo_data,collection
+import logging
+from datetime import datetime
 
+
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
@@ -30,7 +36,7 @@ llm_sql = ChatGoogleGenerativeAI(
 )
 
 # Load MySQL schema once
-SCHEMA_PATH = "classroom_trainings.json"
+SCHEMA_PATH = os.getenv("TABLE_JSON")
 with open(SCHEMA_PATH, "r") as f:
     mysql_schema = json.load(f)
 
@@ -54,6 +60,7 @@ def execute_mysql_query(sql_query: str):
     cursor.close()
     conn.close()
     return columns, results
+
 
 
 async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str, id_key_name: str, table_name: str) -> str:
@@ -81,7 +88,7 @@ Instructions:
 - If the user's question relates to 'class', 'classroom', or 'training', you must:
   - Use the identifier 'id_classroom_training' and filter on the column 'training_id'.
   - Use the list of IDs: [{ids_str}] as filter values.
-  - Prefer the column 'training_dates' or any datetime column to find upcoming trainings and we have to give the latest date and if there is no response, we should return a message indicating that no upcoming trainings were found.
+  - Prefer the column 'training_datetime' or any datetime column to find upcoming trainings and we have to give the latest date and if there is no response, we should return a message indicating that no upcoming trainings were found.
 - Otherwise, use the identifier '{id_key_name}' mapped to MySQL column '{mysql_column}' and filter using the values [{ids_str}].
 
 IMPORTANT: Return ONLY the raw SQL query text.
@@ -105,7 +112,7 @@ async def generate_sql_query(prompt: str, max_retries=3) -> str:
         if "select" in sql.lower() and "from" in sql.lower():
             return sql
         else:
-            print(f"Warning: generated SQL looks incomplete or invalid, retrying ({attempt+1}/{max_retries})...")
+            logger.warning(f"Warning: generated SQL looks incomplete or invalid, retrying ({attempt+1}/{max_retries})...")
 
     raise ValueError("Failed to generate a valid SQL query after retries.")
 
@@ -115,6 +122,8 @@ async def generate_natural_answer(user_query: str, columns: list, rows: list) ->
         "columns": columns,
         "rows": rows[:5]
     }
+       # ✅ Automatically fetch today's date
+    today_date = datetime.now().strftime("%d-%m-%Y")
     prompt = f"""
 You are an assistant.
 
@@ -122,13 +131,21 @@ Given the user's question:
 \"\"\"{user_query}\"\"\"
 
 And this SQL query result preview:
-{preview}
+```json
+{json.dumps(preview, indent=2,default=str)}
+```
+
+And today's date:
+\"\"\"{today_date}\"\"\"
 
 Please provide a clear, concise, human-readable answer summarizing the result.
 Do not include raw table data, just a natural language response.
 Also understand the query and return answer as proper way that you explain it.
+using the today date {today_date} compare the results with today's date and provide a summary.
+Use proper answer formating using Nouns,Adverbs,Adjectives,Past,future,present tense.
 
 """
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
+    logger.info(f"Generated natural answer: {answer}")
     return answer

@@ -7,6 +7,11 @@ from dotenv import load_dotenv
 from motor.motor_asyncio import AsyncIOMotorClient
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
+from fastapi import HTTPException
+import logging
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 load_dotenv()
 
@@ -136,6 +141,8 @@ Do not include explanations or extra keys.
 
     response = await llm_mongo.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
+    if not answer:
+        logger.warning("⚠️ [MONGO] LLM response is empty.")
 
     # Extract JSON from LLM output
     match = re.search(r"\{[\s\S]*\}", answer)

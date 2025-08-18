@@ -2,6 +2,7 @@ import datetime
 import json
 import logging
 import traceback
+from fastapi import HTTPException
 from app.db.db import message_collection
 from langchain_core.tools import tool
 from app.tools.mongo_data import mongo_data
@@ -16,14 +17,17 @@ from langchain_core.messages import HumanMessage
 import os
 from dotenv import load_dotenv
 
+
 load_dotenv()
 Google_API_KEY = os.getenv("GOOGLE_API_KEY")
 TABLE_NAME = os.getenv("TABLE_NAME")
 
 logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.INFO)
 
-SCHEMA_PATH = "classroom_trainings.json"
+CHAT_HISTORY_WINDOW = 4
+#need to implement chat history management for SQL tool
+SCHEMA_PATH = os.getenv("TABLE_JSON")
 with open(SCHEMA_PATH, "r") as f:
     mysql_schema = json.load(f)
 
@@ -38,7 +42,9 @@ async def sql_tool(json_params: str) -> str:
     id_student_course = params.get("id_student_course")
     user_query = params.get("query_input")
 
-    logger.debug(f"📥 [SQL] Received request | convo_id={convo_id}, id_student_course={id_student_course}, query_input='{user_query}'")
+    if not convo_id or not id_student_course or not user_query:
+        logger.warning("⚠️ [SQL] Missing required fields.")
+        raise HTTPException(status_code=400, detail="Missing required fields.")
 
     answer = None
 
@@ -63,7 +69,10 @@ async def sql_tool(json_params: str) -> str:
                 else:
                     sql_prompt = await generate_sql_prompt(mysql_schema, ids, user_query, id_key, TABLE_NAME)
                     sql_query = await generate_sql_query(sql_prompt)
-                    logger.debug(f"🛠 Generated SQL Query: {sql_query}")
+                    logger.info(f"{sql_query}")
+                    if not sql_query:
+                        logger.warning("⚠️ [SQL] Generated SQL query is empty.")
+                        raise HTTPException(status_code=400, detail="Generated SQL query is empty.")
 
                     try:
                         columns, results = execute_mysql_query(sql_query)
@@ -87,12 +96,25 @@ async def sql_tool(json_params: str) -> str:
                             answer = response.generations[0][0].text.strip()
                         else:
                             answer = await generate_natural_answer(user_query, columns, results)
+                            logger.info(f"Generated natural answer: {answer}")
 
                     except Exception as e:
-                        answer = f"Error executing SQL query: {str(e)}"
+                        # ✅ Natural LLM-based error response
+                        error_prompt = f"""
+                        You are a helpful assistant.
 
-            else:
-                answer = "Sorry, unable to handle your query at this time."
+                        The user asked:
+                        \"\"\"{user_query}\"\"\"
+
+                        Unfortunately, an error occurred while trying to fetch the data from the database.
+
+                        Please explain this to the user in a polite and natural way, without exposing 
+                        technical details. If the question is about upcoming trainings or classes, 
+                        suggest that there may be a temporary issue retrieving schedules, and encourage 
+                        them to try again later.
+                        """
+                        response = await llm.agenerate([[HumanMessage(content=error_prompt)]])
+                        answer = response.generations[0][0].text.strip()
 
     except Exception as e:
         logger.error("💥 [SQL] Error occurred")
@@ -107,6 +129,7 @@ async def sql_tool(json_params: str) -> str:
         "message": answer,
         "timestamp": datetime.datetime.utcnow()
     })
-    logger.debug("✅ [SQL] Answer saved successfully.")
-
+    if not answer:
+        logger.warning("⚠️ [SQL] No answer generated.")
     return answer
+    
