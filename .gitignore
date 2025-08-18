@@ -59,5 +59,3 @@ log/
 # Cert files
 /certs
 
-#json
-*.json

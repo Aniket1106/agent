@@ -1,19 +1,27 @@
 import asyncio
 import json
+import logging
+import warnings
 from typing import TypedDict, List
+import traceback
 from langgraph.graph import StateGraph, START
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, AIMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from app.tools.rag_tool import rag
 from app.tools.nlp_sql_tool import sql_tool
-import logging
 
-
-
+# ---------------------------
+# LOGGING SETUP
+# ---------------------------
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# --- Custom state type ---
+# Suppress retry spam from LangChain Tenacity warnings
+warnings.filterwarnings("ignore", category=UserWarning, module="langchain_google_genai.chat_models")
+
+# ---------------------------
+# CUSTOM STATE
+# ---------------------------
 class CustomState(TypedDict):
     messages: List[BaseMessage]
     convo_id: str
@@ -22,12 +30,16 @@ class CustomState(TypedDict):
 if not CustomState.__required_keys__:
     logger.warning("⚠️ [AGENT] CustomState is missing required keys")
 
-# --- Tools ---
+# ---------------------------
+# TOOLS
+# ---------------------------
 tools = [rag, sql_tool]
 if not tools:
     logger.warning("⚠️ [AGENT] No tools available for routing.")
 
-# --- Router system prompt ---
+# ---------------------------
+# ROUTER SYSTEM PROMPT
+# ---------------------------
 ROUTER_SYSTEM_PROMPT = """
 You are a smart routing assistant for an educational chatbot.
 
@@ -41,6 +53,7 @@ Analyze the user’s question carefully and decide whether the answer should com
 
 If the question is about how to do something or seeks help/guidance, always choose RAG even if it relates to progress or courses.
 If the question is a follow-up question, consider the context and whether to use rag or sql_tool.
+
 Respond ONLY in JSON with format:
 {
   "tool_name": "<rag|sql_tool>",
@@ -55,25 +68,31 @@ async def call_model(state: CustomState):
     try:
         messages = state.get("messages", [])
         system_message = SystemMessage(content=ROUTER_SYSTEM_PROMPT)
+
         if not messages or not isinstance(messages[0], SystemMessage):
             messages = [system_message] + messages
 
         if not any(isinstance(m, HumanMessage) and m.content.strip() for m in messages):
             return {"messages": [], "tool_result": None, "routing_decision": None}
 
-        # Initialize model WITHOUT tool binding (we choose manually)
+        # Initialize Gemini model
         model = ChatGoogleGenerativeAI(
             model="gemini-2.0-flash-exp",
             temperature=0.7,
             convert_system_message_to_human=True,
-            max_tokens=3072
+            max_tokens=3072,
+            max_retries=0  # 🚀 disables retry spam
         )
 
-        # Call model
+        # Call Gemini
         response = await model.ainvoke(messages)
         if not response:
             logger.warning("⚠️ [AGENT] Model response is empty.")
-            return {"messages": [], "tool_result": None, "routing_decision": None}
+            return {
+                "messages": [AIMessage(content="We’re experiencing technical issues. Please contact e-Careers support.")],
+                "tool_result": None,
+                "routing_decision": None
+            }
 
         # --- Clean JSON string ---
         content_str = response.content.strip()
@@ -92,26 +111,27 @@ async def call_model(state: CustomState):
         except Exception as e:
             logger.warning(f"⚠️ Failed to parse model JSON: {e}")
             return {
-                "messages": [AIMessage(content=f"Error parsing tool_call JSON: {e}")],
+                "messages": [AIMessage(content="We’re experiencing technical issues. Please contact e-Careers support.")],
                 "tool_result": None,
                 "routing_decision": None
             }
 
-        # --- Always wrap tool payload the same way ---
+        # --- Wrap tool payload ---
         tool_input_payload = json.dumps({
             "convo_id": state.get("convo_id"),
             "id_student_course": state.get("id_student_course"),
             "query_input": tool_input
         })
 
-        # --- Find and call tool ---
+        # --- Find & call tool ---
         tool_func = next((t for t in tools if t.name == tool_name), None)
         if not tool_func:
             return {
-                "messages": [AIMessage(content=f"Tool '{tool_name}' not found")],
+                "messages": [AIMessage(content="We’re experiencing technical issues. Please contact e-Careers support.")],
                 "tool_result": None,
                 "routing_decision": tool_name
             }
+
         if not tool_input:
             logger.warning("⚠️ [AGENT] Empty tool_input for tool call")
 
@@ -121,15 +141,17 @@ async def call_model(state: CustomState):
             else:
                 tool_output = await asyncio.to_thread(tool_func, tool_input_payload)
         except Exception as e:
+            logger.error(f"💥 [TOOL] Error executing tool '{tool_name}': {e}")
             return {
-                "messages": [AIMessage(content=f"Error executing tool '{tool_name}': {e}")],
+                "messages": [AIMessage(content="We’re experiencing technical issues. Please contact e-Careers support.")],
                 "tool_result": None,
                 "routing_decision": tool_name
             }
+
         if not tool_output:
             logger.warning(f"⚠️ [AGENT] Tool '{tool_name}' returned no output.")
             return {
-                "messages": [AIMessage(content=f"Tool '{tool_name}' returned no output.")],
+                "messages": [AIMessage(content="We’re experiencing technical issues. Please contact e-Careers support.")],
                 "tool_result": None,
                 "routing_decision": tool_name
             }
@@ -141,19 +163,24 @@ async def call_model(state: CustomState):
         }
 
     except Exception as e:
-        import traceback
+        
+        # log full error for debugging
+        logger.error("💥 [AGENT] Exception in call_model")
         logger.error(traceback.format_exc())
+        # user-friendly response only
         return {
-            "messages": [AIMessage(content=f"Error in call_model: {e}")],
+            "messages": [AIMessage(content="We’re experiencing technical issues. Please contact e-Careers support.")],
             "tool_result": None,
             "routing_decision": None
         }
 
-# --- Build simplified workflow ---
+# ---------------------------
+# WORKFLOW
+# ---------------------------
 workflow = StateGraph(CustomState)
 workflow.add_node("agent", call_model, is_async=True)
 workflow.add_edge(START, "agent")
 app = workflow.compile()
 
 if not app:
-    logger.warning("⚠️ [AGENT] Workflow compilation failed.")   
+    logger.warning("⚠️ [AGENT] Workflow compilation failed.")
