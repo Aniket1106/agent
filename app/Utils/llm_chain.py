@@ -1,7 +1,7 @@
 # llm.py
 import os
 from dotenv import load_dotenv
-from langchain_ollama.embeddings import OllamaEmbeddings
+
 from langchain_core.prompts import PromptTemplate
 from langchain_core.runnables import RunnableSequence
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -17,10 +17,10 @@ load_dotenv()
 # ✅ Initialize the LLM with env-provided API key
 llm = ChatGoogleGenerativeAI(
     model="gemini-2.0-flash",
-    temperature=0,
+    temperature=0.7,
     google_api_key=os.getenv("GOOGLE_API_KEY"),
-    
-    
+    model_kwargs={"enable_search": True}
+
 )
 # ✅ Initialize embedding model
 embedding_model =  GoogleGenerativeAIEmbeddings(
