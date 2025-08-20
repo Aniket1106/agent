@@ -91,16 +91,6 @@ async def build_chat_memory(convo_id: str, chunk_size: int = 5, recent_window: i
 
     # --- Extract last mentioned topic ---
     last_topic = await extract_last_topic(recent_dialogue)
-
-    logger.info(f"Chat memory for convo_id {convo_id} built successfully.")
-    logger.debug(f"Summary: {summary}")
-    logger.debug(f"Recent: {recent_dialogue}")
-    logger.debug(f"Last topic: {last_topic}")
-
-    print(f"Chat memory for convo_id {convo_id} built successfully: {summary}, "
-          f"{recent_dialogue}, "
-          f"{last_topic}")
-
     return {
         "summary": summary or "No long-term summary available.",
         "recent": recent_dialogue or "No recent messages.",

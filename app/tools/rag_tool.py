@@ -81,7 +81,7 @@ async def rag(json_params: str) -> str:
         snippets = []
 
         if serpapi_key and needs_live_data:
-            logger.info("🌍 Fetching external context from SerpAPI...")
+            
             try:
                 search = GoogleSearch({"q": query_input, "api_key": serpapi_key, "num": 5})
                 results = search.get_dict()
@@ -92,11 +92,12 @@ async def rag(json_params: str) -> str:
                             snippets.append(f"{snippet}\nLink: {r.get('link', '')}")
                 external_context = "\n\n".join(snippets) if snippets else "No relevant external knowledge found."
             except Exception as e:
-                logger.error(f"❌ SerpAPI search failed: {e}")
+                logger.error(f"SerpAPI search failed: {e}")
                 external_context = "External search failed."
         else:
-            logger.info("ℹ️ Skipping external search for this query.")
             external_context = ""   # <--- ✅ don’t return “External search skipped.”
+            if not external_context:
+                logger.info("No external found.")
 
         # ----------------------------
         # 4. Merge Contexts
@@ -124,7 +125,7 @@ async def rag(json_params: str) -> str:
         answer = getattr(response, "content", str(response))
 
         if not answer:
-            logger.warning("⚠️ [RAG] LLM response is empty.")
+            logger.warning("[RAG] LLM response is empty.")
             answer = "I couldn't generate a proper response."
 
         # ----------------------------
@@ -141,7 +142,7 @@ async def rag(json_params: str) -> str:
         return answer
 
     except Exception as e:
-        logger.error("💥 [RAG] Error occurred")
+        logger.error("[RAG] Error occurred")
         logger.error(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"RAG error: {e}")
 

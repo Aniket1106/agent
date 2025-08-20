@@ -45,7 +45,7 @@ async def sql_tool(json_params: str) -> str:
     user_query = params.get("query_input")
 
     if not convo_id or not id_student_course or not user_query:
-        logger.warning("⚠️ [SQL] Missing required fields.")
+        logger.warning(" [SQL] Missing required fields.")
         raise HTTPException(status_code=400, detail="Missing required fields.")
 
     answer = None
@@ -87,7 +87,7 @@ async def sql_tool(json_params: str) -> str:
                 sql_query = await generate_sql_query(sql_prompt)
                 logger.info(f"{sql_query}")
                 if not sql_query:
-                    logger.warning("⚠️ [SQL] Generated SQL query is empty.")
+                    logger.warning(" [SQL] Generated SQL query is empty.")
                     raise HTTPException(status_code=400, detail="Generated SQL query is empty.")
 
                 try:
@@ -148,7 +148,7 @@ async def sql_tool(json_params: str) -> str:
                     answer = response.generations[0][0].text.strip()
 
     except Exception as e:
-        logger.error("💥 [SQL] Error occurred")
+        logger.error("[SQL] Error occurred")
         logger.error(traceback.format_exc())
         answer = f"SQL tool error: {e}"
 
@@ -162,6 +162,6 @@ async def sql_tool(json_params: str) -> str:
     })
 
     if not answer:
-        logger.warning("⚠️ [SQL] No answer generated.")
+        logger.warning("[SQL] No answer generated.")
 
     return answer
