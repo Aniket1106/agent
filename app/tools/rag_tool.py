@@ -8,7 +8,7 @@ from app.Utils.llm_chain import llm
 from app.Utils.vector_store import init_vector_store
 from langchain_core.tools import tool
 import json
-from app.tools.chat_history import get_chat_history
+from app.tools.chat_history import build_chat_memory
 from serpapi import GoogleSearch   # ✅ External search
 import os
 from dotenv import load_dotenv  
@@ -17,7 +17,6 @@ serpapi_key = os.getenv("SERPAPI_KEY")
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 today_date = datetime.date.today()
-CHAT_HISTORY_WINDOW = 4
 
 vs = init_vector_store()
 if not vs:
@@ -36,7 +35,7 @@ async def rag(json_params: str) -> str:
         convo_id = params.get("convo_id")
         id_student_course = params.get("id_student_course")
         query_input = (params.get("query_input") or "").strip()
-        chat_memory = await get_chat_history(convo_id)
+        chat_memory = await build_chat_memory(convo_id)
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid JSON payload for RAG tool.")
 
@@ -66,42 +65,56 @@ async def rag(json_params: str) -> str:
         # 2. Dynamic External Data Check
         # ----------------------------
 
-        live_data_resp = live_data_prompt(query_input)
+        live_data_resp = live_data_prompt(query_input, chat_memory, context_text)
         live_select = await llm.ainvoke(live_data_resp)
-        needs_live_data = getattr(live_select, "content", "").strip().upper() == "YES"
+
+        # Some LLM wrappers return .content, others .output_text
+        raw_output = getattr(live_select, "content", None) or getattr(live_select, "output_text", "")
+        decision = raw_output.strip().upper()
+
+        needs_live_data = decision == "YES"
 
         # ----------------------------
         # 3. External SerpAPI Search (if needed)
         # ----------------------------
         external_context = ""
+        snippets = []
+
         if serpapi_key and needs_live_data:
             logger.info("🌍 Fetching external context from SerpAPI...")
             try:
                 search = GoogleSearch({"q": query_input, "api_key": serpapi_key, "num": 5})
                 results = search.get_dict()
-                snippets = []
                 if "organic_results" in results:
                     for r in results["organic_results"]:
                         snippet = r.get("snippet") or r.get("title") or ""
                         if snippet:
-                            snippets.append(snippet)
-                if snippets:
-                    external_context = "\n\n".join(snippets)
+                            snippets.append(f"{snippet}\nLink: {r.get('link', '')}")
+                external_context = "\n\n".join(snippets) if snippets else "No relevant external knowledge found."
             except Exception as e:
                 logger.error(f"❌ SerpAPI search failed: {e}")
+                external_context = "External search failed."
         else:
             logger.info("ℹ️ Skipping external search for this query.")
+            external_context = ""   # <--- ✅ don’t return “External search skipped.”
 
         # ----------------------------
         # 4. Merge Contexts
         # ----------------------------
         combined_context = ""
-        if context_text:
-            combined_context += f"[Internal Study Notes]\n{context_text}\n\n"
-        if external_context:
-            combined_context += f"[External Knowledge]\n{external_context}\n\n"
-        if not combined_context.strip():
-            combined_context = "No relevant internal or external knowledge found."
+
+        if needs_live_data:  
+            # RULE 1: External data only
+            if external_context:
+                combined_context = f"[External Knowledge]\n{external_context}\n\n"
+            else:
+                combined_context = "No relevant external knowledge found."
+        else:
+            # RULE 2: Internal + Chat Memory only
+            if context_text:
+                combined_context = f"[Internal Study Notes]\n{context_text}\n\n"
+            else:
+                combined_context = "No relevant internal knowledge found."
 
         # ----------------------------
         # 5. LLM Prompt

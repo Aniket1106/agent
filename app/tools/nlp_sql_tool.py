@@ -14,9 +14,9 @@ from app.tools.sql import (
 )
 from app.Utils.llm_chain import llm
 from langchain_core.messages import HumanMessage
+from app.tools.chat_history import build_chat_memory  # ✅ Import your chat memory
 import os
 from dotenv import load_dotenv
-
 
 load_dotenv()
 Google_API_KEY = os.getenv("GOOGLE_API_KEY")
@@ -25,8 +25,9 @@ TABLE_NAME = os.getenv("TABLE_NAME")
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
 
-CHAT_HISTORY_WINDOW = 4
-#need to implement chat history management for SQL tool
+
+
+# Load MySQL schema
 SCHEMA_PATH = os.getenv("TABLE_JSON")
 with open(SCHEMA_PATH, "r") as f:
     mysql_schema = json.load(f)
@@ -34,7 +35,8 @@ with open(SCHEMA_PATH, "r") as f:
 @tool
 async def sql_tool(json_params: str) -> str:
     """
-    SQL tool for processing user queries and interacting with the database.
+    SQL tool for processing user queries and interacting with the database,
+    now integrated with chat memory.
     """
     params = json.loads(json_params)
 
@@ -49,72 +51,101 @@ async def sql_tool(json_params: str) -> str:
     answer = None
 
     try:
-        if not id_student_course or not user_query:
-            answer = "Missing required fields: id_student_course or query_input."
-        else:
-            extracted_data = await mongo_data(id_student_course, user_query)
+        # -----------------------------
+        # 1. Build chat memory
+        # -----------------------------
+        chat_memory = await build_chat_memory(convo_id)
 
-            if not extracted_data:
-                answer = "Sorry, I couldn't find any relevant data for your query."
+        # -----------------------------
+        # 2. Fetch extracted data from Mongo
+        # -----------------------------
+        extracted_data = await mongo_data(id_student_course, user_query)
 
-            elif extracted_data.get("source") == "MONGO_ONLY":
-                answer = extracted_data.get("answer", "No answer available.")
+        if not extracted_data:
+            answer = "Sorry, I couldn't find any relevant data for your query."
 
-            elif extracted_data.get("source") == "SQL_REQUIRED":
-                id_key = extracted_data.get("id_key")
-                ids = extracted_data.get("ids", [])
+        elif extracted_data.get("source") == "MONGO_ONLY":
+            answer = extracted_data.get("answer", "No answer available.")
 
-                if not ids:
-                    answer = f"No IDs found for key {id_key}."
-                else:
-                    sql_prompt = await generate_sql_prompt(mysql_schema, ids, user_query, id_key, TABLE_NAME)
-                    sql_query = await generate_sql_query(sql_prompt)
-                    logger.info(f"{sql_query}")
-                    if not sql_query:
-                        logger.warning("⚠️ [SQL] Generated SQL query is empty.")
-                        raise HTTPException(status_code=400, detail="Generated SQL query is empty.")
+        elif extracted_data.get("source") == "SQL_REQUIRED":
+            id_key = extracted_data.get("id_key")
+            ids = extracted_data.get("ids", [])
 
-                    try:
-                        columns, results = execute_mysql_query(sql_query)
+            if not ids:
+                answer = f"No IDs found for key {id_key}."
+            else:
+                # -----------------------------
+                # 3. Generate SQL using chat memory context
+                # -----------------------------
+                sql_prompt = await generate_sql_prompt(
+                    mysql_schema, ids, user_query, id_key, TABLE_NAME
+                )
 
-                        if not results:
-                            no_data_prompt = f"""
-                            You are a helpful assistant.
+                # You could append chat_memory here if needed:
+                sql_prompt = f"{sql_prompt}\n\n-- Conversation Context:\n{chat_memory}"
 
-                            The user asked:
-                            \"\"\"{user_query}\"\"\"
+                sql_query = await generate_sql_query(sql_prompt)
+                logger.info(f"{sql_query}")
+                if not sql_query:
+                    logger.warning("⚠️ [SQL] Generated SQL query is empty.")
+                    raise HTTPException(status_code=400, detail="Generated SQL query is empty.")
 
-                            The SQL query executed successfully but returned no results 
-                            for IDs {ids}.
+                try:
+                    columns, results = execute_mysql_query(sql_query)
 
-                            Please respond naturally to inform the user that no matching records 
-                            were found, and if the query is about upcoming classrooms or trainings, 
-                            mention that there are none scheduled.
-                            Avoid repeating the IDs unless necessary.
-                            """
-                            response = await llm.agenerate([[HumanMessage(content=no_data_prompt)]])
-                            answer = response.generations[0][0].text.strip()
-                        else:
-                            answer = await generate_natural_answer(user_query, columns, results)
-                            
-
-                    except Exception as e:
-                        # ✅ Natural LLM-based error response
-                        error_prompt = f"""
+                    if not results:
+                        no_data_prompt = f"""
                         You are a helpful assistant.
 
                         The user asked:
-                        \"\"\"{user_query}\"\"\"
+                        \"\"\"{user_query}\"\"\"  
 
-                        Unfortunately, an error occurred while trying to fetch the data from the database.
+                        The SQL query executed successfully but returned no results 
+                        for IDs {ids}.
 
-                        Please explain this to the user in a polite and natural way, without exposing 
-                        technical details. If the question is about upcoming trainings or classes, 
-                        suggest that there may be a temporary issue retrieving schedules, and encourage 
-                        them to try again later.
+                        Conversation context:
+                         \"\"\"
+                        - Conversation Summary: {chat_memory['summary']}
+                        - Recent Chat History: {chat_memory['recent']}
+                        - Last Mentioned Topic: {chat_memory['last_topic']}
+                         \"\"\"
+
+                        Please respond naturally to inform the user that no matching records 
+                        were found, and if the query is about upcoming classrooms or trainings, 
+                        mention that there are none scheduled.
+                        Avoid repeating the IDs unless necessary.
                         """
-                        response = await llm.agenerate([[HumanMessage(content=error_prompt)]])
+                        response = await llm.agenerate([[HumanMessage(content=no_data_prompt)]])
                         answer = response.generations[0][0].text.strip()
+                    else:
+                        # -----------------------------
+                        # 4. Generate natural answer with chat memory
+                        # -----------------------------
+                        answer = await generate_natural_answer(user_query, columns, results)
+
+                except Exception as e:
+                    # Natural LLM-based error response
+                    error_prompt = f"""
+                    You are a helpful assistant.
+
+                    The user asked:
+                    \"\"\"{user_query}\"\"\"
+
+                    Conversation context:
+                    \"\"\"
+                    - Conversation Summary: {chat_memory['summary']}
+                    - Recent Chat History: {chat_memory['recent']}
+                    - Last Mentioned Topic: {chat_memory['last_topic']}\"\"\"
+
+                    Unfortunately, an error occurred while trying to fetch the data from the database.
+
+                    Please explain this to the user in a polite and natural way, without exposing 
+                    technical details. If the question is about upcoming trainings or classes, 
+                    suggest that there may be a temporary issue retrieving schedules, and encourage 
+                    them to try again later.
+                    """
+                    response = await llm.agenerate([[HumanMessage(content=error_prompt)]])
+                    answer = response.generations[0][0].text.strip()
 
     except Exception as e:
         logger.error("💥 [SQL] Error occurred")
@@ -129,7 +160,8 @@ async def sql_tool(json_params: str) -> str:
         "message": answer,
         "timestamp": datetime.datetime.utcnow()
     })
+
     if not answer:
         logger.warning("⚠️ [SQL] No answer generated.")
+
     return answer
-    
