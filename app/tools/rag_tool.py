@@ -1,6 +1,7 @@
 import datetime
 import logging
 import traceback
+import asyncio
 from fastapi import HTTPException
 from app.db.db import message_collection
 from app.Utils.prompt import prompt,live_data_prompt
@@ -52,46 +53,43 @@ async def rag(json_params: str) -> str:
 
     try:
         # ----------------------------
-        # 1. Internal Vector Search
+        # 1. Run Internal + Search Query Generation in Parallel
         # ----------------------------
-        docs = retriever.get_relevant_documents(query_input)
-        context_text = ""
-        file_name = "unknown_file"
+        docs_task = asyncio.create_task(retriever.ainvoke(query_input))  # async Pinecone retrieval
+        search_query_task = asyncio.create_task(generate_search_query(query_input, chat_memory, ""))  
+
+        # Wait for internal docs first (fast)
+        docs = await docs_task
+        context_text = "\n\n".join([doc.page_content for doc in docs]) if docs else ""
+        file_name = docs[0].metadata.get("file_name", "unknown_file") if docs else "unknown_file"
         logger.debug(f"🔍 Retrieved {len(docs)} internal documents.")
 
-        if docs:
-            context_text = "\n\n".join([doc.page_content for doc in docs])
-            file_name = docs[0].metadata.get("file_name", "unknown_file")
-        else:
-            logger.warning("⚠️ [RAG] No relevant internal documents found.")
-
         # ----------------------------
-        # 2. Dynamic External Data Check
+        # 2. Decide if External Data Needed
         # ----------------------------
         live_data_resp = live_data_prompt(query_input, chat_memory, context_text)
-        logger.debug(f"💡 Live data prompt sent to LLM: {live_data_resp}")
+        decision_task = asyncio.create_task(llm.ainvoke(live_data_resp))  # async call
 
-        live_select = await llm.ainvoke(live_data_resp)
-        raw_output = getattr(live_select, "content", None) or getattr(live_select, "output_text", "")
+        # Wait for both decision + search query
+        decision_resp, search_query = await asyncio.gather(decision_task, search_query_task)
+
+        raw_output = getattr(decision_resp, "content", None) or getattr(decision_resp, "output_text", "")
         decision = raw_output.strip().upper()
-        logger.debug(f"🤖 LLM decision on live data need: '{decision}'")
         needs_live_data = decision == "YES"
+        logger.debug(f"🤖 LLM decision: {needs_live_data}, Search query: {search_query}")
 
         # ----------------------------
-        # 3. External SerpAPI Search (if needed)
+        # 3. External Search (only if needed)
         # ----------------------------
-        search_query = await generate_search_query(query_input, chat_memory, context_text)
-        logger.info(f"🔎 SerpAPI search query: {search_query}")
-
         external_context = ""
-        snippets = []
-
         if serpapi_key and needs_live_data:
-            logger.info("🌍 Fetching external context from SerpAPI...")
+            async def fetch_serpapi(query):
+                loop = asyncio.get_event_loop()
+                return await loop.run_in_executor(None, lambda: GoogleSearch({"q": query, "api_key": serpapi_key, "num": 5}).get_dict())
+
             try:
-                search = GoogleSearch({"q": search_query, "api_key": serpapi_key, "num": 5})
-                results = search.get_dict()
-                logger.debug(f"📦 Raw SerpAPI results: {json.dumps(results, indent=2)[:1000]}")  # show first 1k chars
+                results = await fetch_serpapi(search_query)
+                snippets = []
                 if "organic_results" in results:
                     for r in results["organic_results"]:
                         snippet = r.get("snippet") or r.get("title") or ""
@@ -99,37 +97,30 @@ async def rag(json_params: str) -> str:
                             snippets.append(f"{snippet}\nLink: {r.get('link', '')}")
                 external_context = "\n\n".join(snippets) if snippets else "No relevant external knowledge found."
             except Exception as e:
-                logger.error(f"❌ SerpAPI search failed: {e}")
+                logger.error(f"❌ SerpAPI failed: {e}")
                 external_context = "External search failed."
         else:
             logger.info("ℹ️ Skipping external search for this query.")
-            
 
         # ----------------------------
         # 4. Merge Contexts
         # ----------------------------
         if needs_live_data:
-            combined_context = f"[External Knowledge]\n{external_context}\n\n" if external_context else "No relevant external knowledge found."
+            combined_context = f"[External Knowledge]\n{external_context}\n\n"
         else:
-            combined_context = f"[Internal Study Notes]\n{context_text}\n\n" if context_text else "No relevant internal knowledge found."
+            combined_context = f"[Internal Study Notes]\n{context_text}\n\n"
 
-        logger.debug(f"📚 Combined context: {combined_context[:1000]}")  # log first 1k chars
+        logger.debug(f"📚 Combined context: {combined_context[:1000]}")
 
         # ----------------------------
-        # 5. LLM Prompt
+        # 5. Final LLM Prompt
         # ----------------------------
         enhanced_prompt = prompt(file_name, combined_context, chat_memory, query_input)
-        logger.debug(f"💬 Enhanced prompt sent to LLM: {enhanced_prompt[:1000]}")
         response = await llm.ainvoke(enhanced_prompt)
-        answer = getattr(response, "content", str(response))
-        logger.debug(f"✅ LLM response: {answer}")
-
-        if not answer:
-            logger.warning("⚠️ [RAG] LLM response is empty.")
-            answer = "I couldn't generate a proper response."
+        answer = getattr(response, "content", str(response)) or "I couldn't generate a proper response."
 
         # ----------------------------
-        # 6. Save answer in MongoDB
+        # 6. Save Answer
         # ----------------------------
         await message_collection.insert_one({
             "convo_id": convo_id,

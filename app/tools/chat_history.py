@@ -1,7 +1,7 @@
 from asyncio.log import logger
-import os
-from app.db.db import message_collection
-from app.Utils.llm_chain import llm  # your LLM instance
+from datetime import datetime
+from app.db.db import message_collection, memory_collection  # ✅ add memory_collection for summaries
+from app.Utils.llm_chain import llm
 from langchain_core.messages import HumanMessage
 
 
@@ -49,13 +49,24 @@ Dialogue:
     return response.generations[0][0].text.strip()
 
 
-async def build_chat_memory(convo_id: str, chunk_size: int = 5, recent_window: int = 20, overlap: int = 2):
+def build_chunks(messages, chunk_size, overlap):
+    """Helper to split messages into overlapping chunks of text"""
+    chunks, i = [], 0
+    while i < len(messages):
+        chunk_msgs = messages[i:i+chunk_size]
+        chunk_text = "\n".join([f"{m['role'].capitalize()}: {m['message']}" for m in chunk_msgs])
+        chunks.append(chunk_text)
+        i += chunk_size - overlap if (i + chunk_size - overlap) > i else chunk_size
+    return chunks
+
+
+async def build_chat_memory(convo_id: str, chunk_size: int = 5, recent_window: int = 5, overlap: int = 2):
     """
-    Build chat memory with full context:
-    - Summarizes old messages in overlapping chunks using LLM.
-    - Keeps the last `recent_window` messages in full dialogue style.
-    - Extracts the last mentioned topic for resolving follow-ups.
-    Returns a dict with {summary, recent, last_topic}.
+    Build chat memory with incremental summarization:
+    - Reuses last stored summary from memory_collection
+    - Only summarizes new messages since last update
+    - Keeps last `recent_window` messages in dialogue style
+    - Extracts last mentioned topic
     """
 
     # Fetch all messages sorted by timestamp
@@ -65,26 +76,46 @@ async def build_chat_memory(convo_id: str, chunk_size: int = 5, recent_window: i
     if not messages:
         return {"summary": "No conversation history.", "recent": "", "last_topic": "Unknown"}
 
-    # Split old and recent messages
-    old_msgs = messages[:-recent_window] if len(messages) > recent_window else []
-    recent_msgs = messages[-recent_window:]
+    latest_timestamp = messages[-1]["timestamp"]
 
-    # --- Sliding window summarization of old messages ---
+    # --- Check if memory already exists ---
+    last_memory = await memory_collection.find_one({"convo_id": convo_id})
     summary = ""
-    if old_msgs:
-        chunks = []
-        i = 0
-        while i < len(old_msgs):
-            chunk_msgs = old_msgs[i:i+chunk_size]
-            chunk_text = "\n".join([f"{m['role'].capitalize()}: {m['message']}" for m in chunk_msgs])
-            chunks.append(chunk_text)
-            i += chunk_size - overlap if (i + chunk_size - overlap) > i else chunk_size
+    last_processed_ts = None
 
-        # Generate combined summary using LLM
-        summary = await summarize_chunks(chunks)
+    if last_memory:
+        summary = last_memory.get("summary", "")
+        last_processed_ts = last_memory.get("last_timestamp")
+
+    # --- Select messages that need summarization ---
+    old_msgs = messages[:-recent_window] if len(messages) > recent_window else []
+    if last_processed_ts:
+        old_msgs = [m for m in old_msgs if m["timestamp"] > last_processed_ts]
+
+    # --- Incremental summarization ---
+    # --- Incremental summarization + memory storage ---
+    if old_msgs:
+        chunks = build_chunks(old_msgs, chunk_size, overlap)
+        summary = await summarize_chunks(chunks, existing_summary=summary)
         summary = f"Conversation Summary:\n{summary}"
 
+    # Always store memory, even if no old_msgs
+    try:
+        await memory_collection.update_one(
+            {"convo_id": convo_id},
+            {"$set": {"summary": summary or "No long-term summary available.",
+                    "last_timestamp": latest_timestamp}},
+            upsert=True
+        )
+        print(f"✅ Memory updated for convo_id {convo_id}")
+    except Exception as e:
+        print(f"❌ Memory update failed for convo_id {convo_id}: {e}")
+    else:
+        # Use existing summary if no new old messages
+        summary = summary or "No long-term summary available."
+
     # --- Dialogue style for recent messages ---
+    recent_msgs = messages[-recent_window:]
     recent_dialogue = "\n".join(
         [f"[{m['timestamp']}] {m['role'].capitalize()}: {m['message']}" for m in recent_msgs]
     )
@@ -92,9 +123,8 @@ async def build_chat_memory(convo_id: str, chunk_size: int = 5, recent_window: i
     # --- Extract last mentioned topic ---
     last_topic = await extract_last_topic(recent_dialogue)
 
-
     return {
-        "summary": summary or "No long-term summary available.",
+        "summary": summary,
         "recent": recent_dialogue or "No recent messages.",
         "last_topic": last_topic or "Unknown"
     }
