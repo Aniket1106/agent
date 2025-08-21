@@ -91,6 +91,8 @@ async def build_chat_memory(convo_id: str, chunk_size: int = 5, recent_window: i
 
     # --- Extract last mentioned topic ---
     last_topic = await extract_last_topic(recent_dialogue)
+
+
     return {
         "summary": summary or "No long-term summary available.",
         "recent": recent_dialogue or "No recent messages.",

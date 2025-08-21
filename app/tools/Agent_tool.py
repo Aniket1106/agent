@@ -10,7 +10,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from app.tools.rag_tool import rag
 from app.tools.nlp_sql_tool import sql_tool
 from app.tools.chat_history import build_chat_memory
-from app.Utils.prompt import prompt, live_data_prompt
+
 
 # ---------------------------
 # LOGGING SETUP
