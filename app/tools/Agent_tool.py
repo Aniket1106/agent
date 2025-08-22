@@ -9,8 +9,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, AI
 from langchain_google_genai import ChatGoogleGenerativeAI
 from app.tools.rag_tool import rag
 from app.tools.nlp_sql_tool import sql_tool
-from app.tools.chat_history import build_chat_memory
-
+from app.tools.chat_history import build_chat_memory,trigger_background_memory_update
 
 # ---------------------------
 # LOGGING SETUP
@@ -93,6 +92,8 @@ async def call_model(state: CustomState):
             chat_recent=chat_memory["recent"],
             chat_last_topic=chat_memory["last_topic"]
         )
+        trigger_background_memory_update(state["convo_id"])
+        logger.info(f"✅ Chat memory update triggered for convo_id {state['convo_id']}")
 
         system_message = SystemMessage(content=router_prompt)
 

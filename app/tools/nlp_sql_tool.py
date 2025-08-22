@@ -12,9 +12,10 @@ from app.tools.sql import (
     generate_natural_answer,
     execute_mysql_query
 )
+from app.tools.chat_history import build_chat_memory,trigger_background_memory_update
 from app.Utils.llm_chain import llm
 from langchain_core.messages import HumanMessage
-from app.tools.chat_history import build_chat_memory  # ✅ Import your chat memory
+  # ✅ Import your chat memory
 import os
 from dotenv import load_dotenv
 
@@ -151,6 +152,8 @@ async def sql_tool(json_params: str) -> str:
         logger.error("[SQL] Error occurred")
         logger.error(traceback.format_exc())
         answer = f"SQL tool error: {e}"
+        trigger_background_memory_update(convo_id)
+        logger.info(f"✅ Chat memory update triggered for convo_id {convo_id}")    
 
     # Save assistant message
     await message_collection.insert_one({

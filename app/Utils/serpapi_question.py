@@ -24,6 +24,7 @@ Instructions:
 - Resolve follow-up or vague references automatically.
 - Focus strictly on AWS services or technical topics.
 - Output ONLY the search query string. Do NOT add explanations.
+- If the query is unrelated to AWS, respond with an "I'm sorry, but the information related to your query doesn't appear to be available right now. We recommend reaching out to your coach or raising it during your upcoming coaching session." and it should not execute the search.
 """
     response = await llm.ainvoke(prompt_text)
     search_query = getattr(response, "content", "") or getattr(response, "output_text", "")

@@ -9,6 +9,7 @@ from app.Utils.serpapi_question import generate_search_query
 from app.Utils.llm_chain import llm
 from app.Utils.vector_store import init_vector_store
 from langchain_core.tools import tool
+from app.tools.chat_history import trigger_background_memory_update
 import json
 from app.tools.chat_history import build_chat_memory
 from serpapi import GoogleSearch   # ✅ External search
@@ -50,42 +51,43 @@ async def rag(json_params: str) -> str:
     if not query_input:
         logger.warning("⚠️ Empty query_input for RAG tool")
         raise HTTPException(status_code=400, detail="query_input cannot be empty.")
-
+    
     try:
         # ----------------------------
-        # 1. Run Internal + Search Query Generation in Parallel
+        # 1. Internal Retrieval + Parallel Search Query Generation
         # ----------------------------
-        docs_task = asyncio.create_task(retriever.ainvoke(query_input))  # async Pinecone retrieval
-        search_query_task = asyncio.create_task(generate_search_query(query_input, chat_memory, ""))  
+        docs_task = asyncio.create_task(retriever.ainvoke(query_input))
+        search_query_task = asyncio.create_task(generate_search_query(query_input, chat_memory, ""))
 
-        # Wait for internal docs first (fast)
         docs = await docs_task
         context_text = "\n\n".join([doc.page_content for doc in docs]) if docs else ""
         file_name = docs[0].metadata.get("file_name", "unknown_file") if docs else "unknown_file"
-        logger.debug(f"🔍 Retrieved {len(docs)} internal documents.")
+        logger.debug(f"🔍 Retrieved {len(docs)} internal documents (including FAQs).")
 
         # ----------------------------
-        # 2. Decide if External Data Needed
+        # 2. LLM Decision: Should we fetch external data?
         # ----------------------------
-        live_data_resp = live_data_prompt(query_input, chat_memory, context_text)
-        decision_task = asyncio.create_task(llm.ainvoke(live_data_resp))  # async call
+        live_data_prompt_text = live_data_prompt(query_input, chat_memory, context_text)
+        decision_task = asyncio.create_task(llm.ainvoke(live_data_prompt_text))
 
-        # Wait for both decision + search query
         decision_resp, search_query = await asyncio.gather(decision_task, search_query_task)
-
         raw_output = getattr(decision_resp, "content", None) or getattr(decision_resp, "output_text", "")
-        decision = raw_output.strip().upper()
-        needs_live_data = decision == "YES"
-        logger.debug(f"🤖 LLM decision: {needs_live_data}, Search query: {search_query}")
+        raw_output = raw_output.strip().upper()
+        logger.info(f"LLM decision response: {raw_output}")
+
+        needs_live_data = "YES" in raw_output or not context_text or "NEED_EXTERNAL_SEARCH" in raw_output
 
         # ----------------------------
-        # 3. External Search (only if needed)
+        # 3. External Search via SerpAPI (only if allowed)
         # ----------------------------
         external_context = ""
         if serpapi_key and needs_live_data:
             async def fetch_serpapi(query):
                 loop = asyncio.get_event_loop()
-                return await loop.run_in_executor(None, lambda: GoogleSearch({"q": query, "api_key": serpapi_key, "num": 5}).get_dict())
+                return await loop.run_in_executor(
+                    None,
+                    lambda: GoogleSearch({"q": query, "api_key": serpapi_key, "num": 5}).get_dict()
+                )
 
             try:
                 results = await fetch_serpapi(search_query)
@@ -96,6 +98,7 @@ async def rag(json_params: str) -> str:
                         if snippet:
                             snippets.append(f"{snippet}\nLink: {r.get('link', '')}")
                 external_context = "\n\n".join(snippets) if snippets else "No relevant external knowledge found."
+                logger.debug(f"🔗 External search fetched {len(snippets)} results.")
             except Exception as e:
                 logger.error(f"❌ SerpAPI failed: {e}")
                 external_context = "External search failed."
@@ -105,21 +108,19 @@ async def rag(json_params: str) -> str:
         # ----------------------------
         # 4. Merge Contexts
         # ----------------------------
-        if needs_live_data:
-            combined_context = f"[External Knowledge]\n{external_context}\n\n"
-        else:
-            combined_context = f"[Internal Study Notes]\n{context_text}\n\n"
-
-        logger.debug(f"📚 Combined context: {combined_context[:1000]}")
+        combined_context = (
+            f"[External Knowledge]\n{external_context}\n\n" if needs_live_data
+            else f"[Internal Study Notes + FAQs]\n{context_text}\n\n"
+        )
+        logger.debug(f"📚 Combined context prepared (first 1000 chars): {combined_context[:1000]}")
 
         # ----------------------------
-        # 5. Final LLM Prompt
+        # 5. Final LLM Prompt & Answer
         # ----------------------------
         enhanced_prompt = prompt(file_name, combined_context, chat_memory, query_input)
         response = await llm.ainvoke(enhanced_prompt)
-        answer = getattr(response, "content", str(response)) or "I couldn't generate a proper response."
-
-        # ----------------------------
+        answer = getattr(response, "content", None) or getattr(response, "output_text", None) or str(response)
+        answer = answer.strip() if answer else "I couldn't generate a proper response."
         # 6. Save Answer
         # ----------------------------
         await message_collection.insert_one({
@@ -130,10 +131,11 @@ async def rag(json_params: str) -> str:
             "timestamp": datetime.datetime.utcnow()
         })
 
-        return answer
+        trigger_background_memory_update(convo_id)
+        logger.info(f"✅ Chat memory update triggered for convo_id {convo_id}")
 
+        return answer
     except Exception as e:
         logger.error("💥 [RAG] Error occurred")
         logger.error(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"RAG error: {e}")
-    
