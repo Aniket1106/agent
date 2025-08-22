@@ -189,7 +189,7 @@ Do not include explanations or extra keys.
     response = await llm_mongo.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
     if not answer:
-        logger.warning("⚠️ [MONGO] LLM response is empty.")
+        logger.warning(" [MONGO] LLM response is empty.")
 
     # Extract JSON from LLM output
     match = re.search(r"\{[\s\S]*\}", answer)

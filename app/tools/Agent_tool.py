@@ -31,14 +31,14 @@ class CustomState(TypedDict):
     id_student_course: str
 
 if not CustomState.__required_keys__:
-    logger.warning("⚠️ [AGENT] CustomState is missing required keys")
+    logger.warning("[AGENT] CustomState is missing required keys")
 
 # ---------------------------
 # TOOLS
 # ---------------------------
 tools = [rag, sql_tool]
 if not tools:
-    logger.warning("⚠️ [AGENT] No tools available for routing.")
+    logger.warning("[AGENT] No tools available for routing.")
 
 # ---------------------------
 # ROUTER SYSTEM PROMPT TEMPLATE
@@ -83,7 +83,8 @@ async def call_model(state: CustomState):
 
         # --- Build chat memory ---
         chat_memory = await build_chat_memory(state["convo_id"])
-        logger.info(f"Chat memory built for convo_id {state['convo_id']}.")
+        if not chat_memory:
+            logger.error(f"Chat memory failed for convo_id {state['convo_id']}")
 
         # --- Inject chat memory into router prompt ---
         router_prompt = ROUTER_SYSTEM_PROMPT_TEMPLATE.format(
@@ -93,7 +94,7 @@ async def call_model(state: CustomState):
             chat_last_topic=chat_memory["last_topic"]
         )
         trigger_background_memory_update(state["convo_id"])
-        logger.info(f"✅ Chat memory update triggered for convo_id {state['convo_id']}")
+        logger.error(f"Chat memory update failed for convo_id {state['convo_id']}")
 
         system_message = SystemMessage(content=router_prompt)
 
@@ -115,7 +116,7 @@ async def call_model(state: CustomState):
         # --- Call Gemini ---
         response = await model.ainvoke(messages)
         if not response:
-            logger.warning("⚠️ Model response is empty.")
+            logger.warning("Model response is empty.")
             return {
                 "messages": [AIMessage(content="Technical issue, please contact support.")],
                 "tool_result": None,

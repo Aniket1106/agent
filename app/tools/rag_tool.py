@@ -23,7 +23,7 @@ today_date = datetime.date.today()
 
 vs = init_vector_store()
 if not vs:
-    logger.error("❌ RAG Vector store initialization failed.")
+    logger.error("RAG Vector store initialization failed.")
     raise HTTPException(status_code=503, detail="Vector store not initialized.")
 retriever = vs.as_retriever(search_type="similarity", search_kwargs={"k": 5})
 
@@ -39,17 +39,17 @@ async def rag(json_params: str) -> str:
         id_student_course = params.get("id_student_course")
         query_input = (params.get("query_input") or "").strip()
         chat_memory = await build_chat_memory(convo_id)
-        logger.debug(f"📝 Parsed JSON params: {params}")
+        
     except Exception:
-        logger.error("❌ Failed to parse JSON payload.")
+        logger.error("Failed to parse JSON payload.")
         raise HTTPException(status_code=400, detail="Invalid JSON payload for RAG tool.")
 
     if not vs:
-        logger.error("❌ RAG Vector store not initialized")
+        logger.error("RAG Vector store not initialized")
         raise HTTPException(status_code=503, detail="Vector store not initialized.")
 
     if not query_input:
-        logger.warning("⚠️ Empty query_input for RAG tool")
+        logger.warning("Empty query_input for RAG tool")
         raise HTTPException(status_code=400, detail="query_input cannot be empty.")
     
     try:
@@ -62,7 +62,7 @@ async def rag(json_params: str) -> str:
         docs = await docs_task
         context_text = "\n\n".join([doc.page_content for doc in docs]) if docs else ""
         file_name = docs[0].metadata.get("file_name", "unknown_file") if docs else "unknown_file"
-        logger.debug(f"🔍 Retrieved {len(docs)} internal documents (including FAQs).")
+       
 
         # ----------------------------
         # 2. LLM Decision: Should we fetch external data?
@@ -73,7 +73,7 @@ async def rag(json_params: str) -> str:
         decision_resp, search_query = await asyncio.gather(decision_task, search_query_task)
         raw_output = getattr(decision_resp, "content", None) or getattr(decision_resp, "output_text", "")
         raw_output = raw_output.strip().upper()
-        logger.info(f"LLM decision response: {raw_output}")
+        
 
         needs_live_data = "YES" in raw_output or not context_text or "NEED_EXTERNAL_SEARCH" in raw_output
 
@@ -98,12 +98,11 @@ async def rag(json_params: str) -> str:
                         if snippet:
                             snippets.append(f"{snippet}\nLink: {r.get('link', '')}")
                 external_context = "\n\n".join(snippets) if snippets else "No relevant external knowledge found."
-                logger.debug(f"🔗 External search fetched {len(snippets)} results.")
+                
             except Exception as e:
-                logger.error(f"❌ SerpAPI failed: {e}")
+                logger.error(f"SerpAPI failed: {e}")
                 external_context = "External search failed."
-        else:
-            logger.info("ℹ️ Skipping external search for this query.")
+        
 
         # ----------------------------
         # 4. Merge Contexts
@@ -112,7 +111,7 @@ async def rag(json_params: str) -> str:
             f"[External Knowledge]\n{external_context}\n\n" if needs_live_data
             else f"[Internal Study Notes + FAQs]\n{context_text}\n\n"
         )
-        logger.debug(f"📚 Combined context prepared (first 1000 chars): {combined_context[:1000]}")
+        
 
         # ----------------------------
         # 5. Final LLM Prompt & Answer
@@ -132,10 +131,10 @@ async def rag(json_params: str) -> str:
         })
 
         trigger_background_memory_update(convo_id)
-        logger.info(f"✅ Chat memory update triggered for convo_id {convo_id}")
+        logger.error("Background chat memory update failed")
 
         return answer
     except Exception as e:
-        logger.error("💥 [RAG] Error occurred")
+        logger.error(" [RAG] Error occurred")
         logger.error(traceback.format_exc())
         raise HTTPException(status_code=500, detail=f"RAG error: {e}")

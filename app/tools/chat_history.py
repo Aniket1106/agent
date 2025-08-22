@@ -16,8 +16,10 @@ async def summarize_chunks(chunks, existing_summary=""):
         prompt_text = f"""
 Summarize the following conversation chunk into **concise bullet points** (~1-2 lines each):
 - Include only essential entities, AWS services, commands, and actions.
+- Understand the context and user intent and crux of the conversation.
 - Merge with the existing summary, preserving context.
 - Avoid unnecessary words, keep it minimal for LLM token efficiency.
+
 
 Chunk:
 {chunk}
@@ -33,9 +35,9 @@ Return the updated summary strictly in bullet-point format.
             if new_summary:
                 combined_summary = new_summary
             else:
-                logger.warning(f"⚠️ Chunk {idx+1} returned empty summary.")
+                logger.warning(f"Chunk {idx+1} returned empty summary.")
         except Exception as e:
-            logger.error(f"❌ Error summarizing Chunk {idx+1}: {e}")
+            logger.error(f"Error summarizing Chunk {idx+1}: {e}")
 
     return combined_summary
 
@@ -94,7 +96,7 @@ Dialogue:
         response = await llm.agenerate([[HumanMessage(content=topic_prompt)]])
         last_topic = response.generations[0][0].text.strip()
     except Exception as e:
-        logger.error(f"❌ Error extracting last topic: {e}")
+        logger.error(f"Error extracting last topic: {e}")
 
     # Update memory in MongoDB
     try:
@@ -109,7 +111,7 @@ Dialogue:
             upsert=True
         )
     except Exception as e:
-        logger.error(f"❌ Memory update failed for convo_id {convo_id}: {e}")
+        logger.error(f"Memory update failed for convo_id {convo_id}: {e}")
 
     return {"summary": summary, "recent": recent_dialogue, "last_topic": last_topic}
 
@@ -125,8 +127,8 @@ def trigger_background_memory_update(convo_id: str):
     async def _update():
         try:
             await build_chat_memory(convo_id)
-            logger.info(f"✅ Background chat memory updated for convo_id {convo_id}")
+            
         except Exception as e:
-            logger.error(f"❌ Background chat memory update failed: {e}")
+            logger.error(f" Background chat memory update failed: {e}")
 
     asyncio.create_task(_update())

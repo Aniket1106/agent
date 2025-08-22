@@ -86,7 +86,7 @@ async def sql_tool(json_params: str) -> str:
                 sql_prompt = f"{sql_prompt}\n\n-- Conversation Context:\n{chat_memory}"
 
                 sql_query = await generate_sql_query(sql_prompt)
-                logger.info(f"{sql_query}")
+                
                 if not sql_query:
                     logger.warning(" [SQL] Generated SQL query is empty.")
                     raise HTTPException(status_code=400, detail="Generated SQL query is empty.")
@@ -153,7 +153,7 @@ async def sql_tool(json_params: str) -> str:
         logger.error(traceback.format_exc())
         answer = f"SQL tool error: {e}"
         trigger_background_memory_update(convo_id)
-        logger.info(f"✅ Chat memory update triggered for convo_id {convo_id}")    
+           
 
     # Save assistant message
     await message_collection.insert_one({
