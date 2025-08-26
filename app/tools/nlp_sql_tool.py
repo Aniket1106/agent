@@ -79,7 +79,7 @@ async def sql_tool(json_params: str) -> str:
                 # 3. Generate SQL using chat memory context
                 # -----------------------------
                 sql_prompt = await generate_sql_prompt(
-                    mysql_schema, ids, user_query, id_key, TABLE_NAME
+                    mysql_schema, ids, user_query, id_key
                 )
 
                 # You could append chat_memory here if needed:

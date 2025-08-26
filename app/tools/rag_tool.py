@@ -107,11 +107,12 @@ async def rag(json_params: str) -> str:
         # ----------------------------
         # 4. Merge Contexts
         # ----------------------------
-        combined_context = (
-            f"[External Knowledge]\n{external_context}\n\n" if needs_live_data
-            else f"[Internal Study Notes + FAQs]\n{context_text}\n\n"
-        )
-        
+        if needs_live_data and external_context:
+            # Only use external data for the LLM when external search is triggered
+            combined_context = f"[External Knowledge – Only use this for your answer]\n{external_context}\n\n"
+        else:
+            # Internal notes only
+            combined_context = f"[Internal Study Notes + FAQs]\n{context_text}\n\n"
 
         # ----------------------------
         # 5. Final LLM Prompt & Answer
@@ -120,7 +121,6 @@ async def rag(json_params: str) -> str:
         response = await llm.ainvoke(enhanced_prompt)
         answer = getattr(response, "content", None) or getattr(response, "output_text", None) or str(response)
         answer = answer.strip() if answer else "I couldn't generate a proper response."
-        # 6. Save Answer
         # ----------------------------
         await message_collection.insert_one({
             "convo_id": convo_id,

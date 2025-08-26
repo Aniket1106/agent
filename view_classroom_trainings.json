@@ -1,17 +1,37 @@
 {
-    "view_classroom_trainings": {
-        "training_id": "varchar(50)",
-        "batch_id": "varchar(50)",
-        "product_name": "varchar(200)",
-        "category_name": "varchar(200)",
-        "location": "varchar(250)",
-        "trainer": "varchar(200)",
-        "start_date": "datetime",
-        "schedules": "varchar(500)",
-        "event_status": "varchar(20)",
-        "notes": "mediumtext",
-        "availability": "varchar(20)",
-        "end_date": "datetime",
-        "training_datetime": "mediumtext"
+  "tables": {
+    "view_classroom_training": {
+      "training_id": "VARCHAR(50)",
+      "batch_id": "VARCHAR(50)",
+      "product_name": "VARCHAR(200)",
+      "category_name": "VARCHAR(200)",
+      "location": "VARCHAR(250)",
+      "trainer": "VARCHAR(200)",
+      "trainer_day_rate": "DECIMAL(10,2)",
+      "start_date": "DATETIME",
+      "schedules": "VARCHAR(500)",
+      "available_seats": "TINYINT(4)",
+      "price": "DECIMAL(10,2)",
+      "discounted_price": "DECIMAL(10,2)",
+      "event_status": "VARCHAR(20)",
+      "notes": "MEDIUMTEXT",
+      "availability": "VARCHAR(20)",
+      "end_date": "DATETIME",
+      "training_datetime": "MEDIUMTEXT"
+    },
+    "view_sms_session_enrolments": {
+      "id_student_course": "INT(11)",
+      "id_session": "INT(11)",
+      "id_action": "VARCHAR(50)"
+    },
+    "view_sms_sessions": {
+      "id_session": "INT(11)",
+      "type": "VARCHAR(200)",
+      "cohort_code": "VARCHAR(50)",
+      "id_action": "VARCHAR(50)",
+      "start_date": "DATE",
+      "start_time": "TIME",
+      "end_time": "TIME"
     }
+  }
 }

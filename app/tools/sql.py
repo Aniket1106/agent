@@ -2,10 +2,11 @@ import json
 import re
 import os
 import MySQLdb
+from click import prompt
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI    
 from langchain_core.messages import HumanMessage
-from app.tools.mongo_data import mongo_data,collection
+
 import logging
 from datetime import datetime
 
@@ -61,49 +62,76 @@ def execute_mysql_query(sql_query: str):
     conn.close()
     return columns, results
 
+async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str, id_key_name) -> str:
+    """
+    Dynamically generate SQL prompt based on schema and user query.
+    Always include cohort_code in OR conditions with either id_action or course_code if present.
+    """
+    schema_str = json.dumps(schema, indent=2)
 
-
-async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str, id_key_name: str, table_name: str) -> str:
-    schema_str = json.dumps(schema)
-    ids_str = ", ".join(f"'{id_}'" for id_ in extracted_ids) if extracted_ids else "''"
-
+    # Mapping Mongo keys to SQL columns
     column_map = {
         "id_classroom_training": "training_id",
         "id_programme": "programme_id",
+        "id_student_course": "id_student_course",
+        "cohort_code": "cohort_code",
+        "id_action": "id_action",
+        "course_code": "course_code"
     }
-    mysql_column = column_map.get(id_key_name, id_key_name)
 
+    # Map the key(s)
+    if isinstance(id_key_name, list):
+        mysql_columns = [column_map.get(key, key) for key in id_key_name]
+    else:
+        mysql_columns = [column_map.get(id_key_name, id_key_name)]
+
+    
     prompt = f"""
-You are a SQL expert.
+You are a highly skilled SQL expert.
 
-Given this MySQL database schema:
+You have the following MySQL database schema:
 {schema_str}
 
 User query:
 \"\"\"{user_query}\"\"\"
 
-The data should be fetched from the table `{table_name}`.
+Identifiers:
+- Mongo keys: {id_key_name}
+- Mapped SQL columns: {mysql_columns}
+- Extracted ID values: {extracted_ids}
 
-Instructions:
-- If the user's question relates to 'class', 'classroom', or 'training', you must:
-  - Use the identifier 'id_classroom_training' and filter on the column 'training_id'.
-  - Use the list of IDs: [{ids_str}] as filter values.
-  - Prefer the column 'training_datetime' or any datetime column to find upcoming trainings and we have to give the latest date and if there is no response, we should return a message indicating that no upcoming trainings were found.
-- Otherwise, use the identifier '{id_key_name}' mapped to MySQL column '{mysql_column}' and filter using the values [{ids_str}].
+Task:
+1. Identify the correct table(s) based on the user query:
+   - For keywords like "class", "classroom", "training" → use `view_classroom_training`.
+   - For "coaching session" → filter using `cohort_code` always.
+       - If action type is "Virtual Classroom" or "eLearning" → filter using `cohort_code OR course_code`.
+       - If action type is "Learning Resources" or "Training" → filter using `cohort_code OR id_action`.
+       - Always join `view_sms_session_enrolments (id_student_course)` with `view_sms_sessions (id_session)` for schedule details.
+   - For "exam" queries → use exam tables if present.
+   - Otherwise → select from the table(s) containing the mapped SQL columns.
 
-IMPORTANT: Return ONLY the raw SQL query text.
-Do NOT include any markdown, code fences (```), or explanations.
-Return plain, executable SQL only.
+2. SQL Query Generation Rules:
+   - Use the extracted IDs in the WHERE clause.
+   - Always include `(cohort_code = <value>` OR `(id_action = <value>` OR `(course_code = <value>` if applicable) in the WHERE clause.
+   - Always wrap OR conditions in parentheses.
+   - Use proper table joins where necessary.
+   - Do NOT include markdown, explanations, or comments.
+   - Return only a raw executable SQL query.
 """
-    return prompt
+
+    return prompt.strip()
 
 
-async def generate_sql_query(prompt: str, max_retries=3) -> str:
+async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
+    """
+    Generate a valid SQL query string using the LLM, with retries and cleanup.
+    """
     for attempt in range(max_retries):
         response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
         sql = response.generations[0][0].text.strip()
+        logger.info(f"[SQL_GEN] Raw generated SQL (attempt {attempt+1}): {sql}")
 
-        # Clean markdown fences if any
+        # 🧹 Clean markdown fences or extra formatting
         sql = re.sub(r"^```sql\s*", "", sql, flags=re.IGNORECASE)
         sql = re.sub(r"^```", "", sql)
         sql = re.sub(r"```$", "", sql)
@@ -112,16 +140,17 @@ async def generate_sql_query(prompt: str, max_retries=3) -> str:
         if "select" in sql.lower() and "from" in sql.lower():
             return sql
         else:
-            logger.warning(f"Warning: generated SQL looks incomplete or invalid, retrying ({attempt+1}/{max_retries})...")
+            logger.warning(f"[SQL_GEN] Generated SQL invalid, retrying ({attempt+1}/{max_retries})...")
 
-    raise ValueError("Failed to generate a valid SQL query after retries.")
+    raise ValueError("❌ Failed to generate a valid SQL query after retries.")
 
 
 async def generate_natural_answer(user_query: str, columns: list, rows: list) -> str:
     preview = {
         "columns": columns,
-        "rows": rows[:5]
+        "rows": rows
     }
+    logger.info(f"SQL query result preview: {json.dumps(preview,default=str)}")
        # ✅ Automatically fetch today's date
     today_date = datetime.now().strftime("%d-%m-%Y")
     prompt = f"""
@@ -132,16 +161,16 @@ Given the user's question:
 
 And this SQL query result preview:
 ```json
-{json.dumps(preview, indent=2,default=str)}
+{json.dumps(preview,default=str)}
 ```
 
 And today's date:
 \"\"\"{today_date}\"\"\"
-
+Don't Mention today's date in the response.
 Please provide a clear, concise, human-readable answer summarizing the result.
 Do not include raw table data, just a natural language response.
 Also understand the query and return answer as proper way that you explain it.
-using the today date {today_date} compare the results with today's date and provide a summary.
+using the today date {today_date} compare the results with today's date and provide a summary but dont mention today's date.
 Use proper answer formating using Nouns,Adverbs,Adjectives,Past,future,present tense.
 
 """

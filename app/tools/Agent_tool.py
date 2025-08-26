@@ -94,7 +94,8 @@ async def call_model(state: CustomState):
             chat_last_topic=chat_memory["last_topic"]
         )
         trigger_background_memory_update(state["convo_id"])
-        logger.error(f"Chat memory update failed for convo_id {state['convo_id']}")
+        if not state.get("convo_id"):
+            logger.error(f"Chat memory update failed for convo_id {state['convo_id']}")
 
         system_message = SystemMessage(content=router_prompt)
 

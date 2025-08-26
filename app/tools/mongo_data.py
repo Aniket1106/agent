@@ -9,6 +9,7 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
 from fastapi import HTTPException
 import logging
+import ast
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -65,7 +66,7 @@ async def mongo_data(id_student_course: str, user_query: str) -> dict:
         return {}
 
     journey_json_str = json.dumps(journey_doc, default=str)
-
+    
     prompt = f"""
 You are an intelligent query routing and answer generation agent.
 
@@ -167,18 +168,73 @@ Steps:
    - `voucher_generated`
    - `retake_allowed`
 3. Convert into a **human-readable answer** based on the user query.
+4. Don't Give the secured information like `exam_certificate_url`, `is_valid_certificate_url`, `voucher_code`, `voucher_generated`example: batch ID "AW6652"
 
 Examples:
 - "When is my exam?" → "Your exam is scheduled on <exam_tentative_date>."
 - "What is my exam result?" → "You scored <exam_score> and your result is <result>."
 - "Can I retake my exam?" → "Retake allowed: <retake_allowed>."
-- "Do I have a voucher?" → "Voucher code: <voucher_code> (Generated: <voucher_generated>)"
+- "Do I have a voucher?" → "Voucher code: <voucher_code> "
 - "Is my certificate valid?" → "Certificate valid: <is_valid_certificate_url>."
+
 
 Output:
 {{
   "source": "MONGO_ONLY",
   "answer": "<human-readable exam info>"
+}}
+
+**TYPE 5 — Coaching Session**
+
+Trigger when user query contains (case-insensitive):
+- "When is my next coaching session?"
+- "Where is my coaching?"
+- "What time is my next coaching class?"
+- "When was my last coaching session?"
+
+---
+
+### Steps:
+
+1. FILTER ACTIONS
+   - Only consider actions where `type` is one of:
+     - "Virtual Classroom"
+     - "eLearning"
+     - "Learning Resources"
+     - "Training"
+   - Ignore actions with `status = "pending"`.
+   - All other statuses are valid.
+
+2. DON'T USE action where type is "classroom", "practice paper" etc
+   - Ignore actions with these types.
+3. CURRENT POSITION
+   - Use the `current_action` field from the journey to locate the student’s current position.
+   - If the `current_action` is not a valid type (or is pending), look backward (ordered by `completed_on` or `date_added`) until you find the most recent valid action.
+   - Do NOT use or follow `next_action`.
+
+4. QUERY INTENT
+   - If the query asks for **next session** → return all valid upcoming actions (`start_date >= now`).
+   - If the query asks for **previous/last session** → return the most recent past actions (`start_date <= now`).
+   - If the query is general ("where/when is my coaching") → return all valid upcoming actions.
+   - *Note: actual date filtering will be done by SQL, just prepare the mapping.*
+
+5. FIELD EXTRACTION
+   - For actions of type **"Virtual Classroom"** or **"eLearning"** → return `course_code`, set `id_action = ""`.
+   - For actions of type **"Learning Resources"** or **"Training"** → return `id_action`, set `course_code = ""`.
+   - Always include `cohort_code`.
+   - If a field does not exist, return an empty string "".
+
+6. OUTPUT FORMAT
+Return strictly in this JSON format:
+
+{{
+  "source": "SQL_REQUIRED",
+  "id_key": ["cohort_code", "id_action", "course_code"],
+  "ids": [
+    ["<cohort_code>", "<id_action_or_empty>", "<course_code_or_empty>"],
+    ["<cohort_code>", "<id_action_or_empty>", "<course_code_or_empty>"],
+    ...
+  ]
 }}
 
 ---
@@ -188,18 +244,45 @@ Do not include explanations or extra keys.
 
     response = await llm_mongo.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
+    logger.info(f"[MONGO] LLM raw response: {answer}")
+
     if not answer:
-        logger.warning(" [MONGO] LLM response is empty.")
+        logger.warning("[MONGO] LLM response is empty.")
+        return {}
 
-    # Extract JSON from LLM output
-    match = re.search(r"\{[\s\S]*\}", answer)
-    if match:
-        answer = match.group(0)
+    # ✅ Extract JSON block (take the last { ... } block)
+    matches = re.findall(r"\{[\s\S]*\}", answer)
+    if matches:
+        answer = matches[-1].strip()  # take last JSON-looking block
 
+    # ✅ Try parsing robustly
+    json_output = {}
     try:
         json_output = json.loads(answer)
-        if json_output.get("ids"):
-            json_output["ids"] = list(dict.fromkeys(json_output["ids"]))  # deduplicate IDs
-        return json_output
     except Exception:
-        return {}
+        try:
+            json_output = ast.literal_eval(answer)  # fallback if valid Python dict
+        except Exception as e:
+            logger.error(f"[MONGO] Failed to parse LLM output: {answer} | Error: {e}")
+            return {}
+
+    # ✅ Ensure expected format
+    if json_output.get("source") == "SQL_REQUIRED":
+        # Ensure required keys exist
+        if "id_key" not in json_output:
+            json_output["id_key"] = ["cohort_code", "id_action", "course_code"]
+        if "ids" not in json_output:
+            json_output["ids"] = []
+
+        # Deduplicate while preserving order
+        if json_output["ids"]:
+            seen = set()
+            unique_ids = []
+            for i in json_output["ids"]:
+                tup = tuple(i)
+                if tup not in seen:
+                    seen.add(tup)
+                    unique_ids.append(i)
+            json_output["ids"] = unique_ids
+
+    return json_output
