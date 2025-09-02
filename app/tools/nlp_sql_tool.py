@@ -46,8 +46,8 @@ async def sql_tool(json_params: str) -> str:
     user_query = params.get("query_input")
 
     if not convo_id or not id_student_course or not user_query:
-        logger.warning(" [SQL] Missing required fields.")
-        raise HTTPException(status_code=400, detail="Missing required fields.")
+        logger.error(" [SQL] Missing required fields.")
+        
 
     answer = None
 
@@ -60,20 +60,24 @@ async def sql_tool(json_params: str) -> str:
         # -----------------------------
         # 2. Fetch extracted data from Mongo
         # -----------------------------
-        extracted_data = await mongo_data(id_student_course, user_query)
+        extracted_data = await mongo_data(id_student_course, user_query, convo_id)
 
         if not extracted_data:
-            answer = "Sorry, I couldn't find any relevant data for your query."
+            logger.error("[SQL] No extracted data found.")
+            
 
-        elif extracted_data.get("source") == "MONGO_ONLY":
+        elif extracted_data.get("source") in ("MONGO_QUERY", "MONGO_ONLY"):
+            # Handle direct Mongo results
             answer = extracted_data.get("answer", "No answer available.")
+
 
         elif extracted_data.get("source") == "SQL_REQUIRED":
             id_key = extracted_data.get("id_key")
             ids = extracted_data.get("ids", [])
 
             if not ids:
-                answer = f"No IDs found for key {id_key}."
+                logger.error("[SQL] No IDs extracted for SQL query.")
+                
             else:
                 # -----------------------------
                 # 3. Generate SQL using chat memory context
@@ -88,8 +92,8 @@ async def sql_tool(json_params: str) -> str:
                 sql_query = await generate_sql_query(sql_prompt)
                 
                 if not sql_query:
-                    logger.warning(" [SQL] Generated SQL query is empty.")
-                    raise HTTPException(status_code=400, detail="Generated SQL query is empty.")
+                    logger.error(" [SQL] Generated SQL query is empty.")
+                    
 
                 try:
                     columns, results = execute_mysql_query(sql_query)
@@ -165,6 +169,6 @@ async def sql_tool(json_params: str) -> str:
     })
 
     if not answer:
-        logger.warning("[SQL] No answer generated.")
+        logger.error("[SQL] No answer generated.")
 
     return answer

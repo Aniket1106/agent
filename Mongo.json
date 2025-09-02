@@ -1,0 +1,434 @@
+{
+  "$jsonSchema": {
+    "bsonType": "object",
+    "required": [
+      "_id",
+      "actions",
+      "cohort_code",
+      "id_student",
+      "id_student_course",
+      "journey_added_on",
+      "journey_status",
+      "last_processed_on",
+      "programme_code"
+    ],
+    "properties": {
+      "_id": {
+        "bsonType": "objectId"
+      },
+      "actions": {
+        "bsonType": "array",
+        "items": {
+          "bsonType": "object",
+          "properties": {
+            "access_key": {
+              "bsonType": "string"
+            },
+            "acknowledge": {
+              "bsonType": "bool"
+            },
+            "acknowledged_on": {
+              "bsonType": "string"
+            },
+            "acknowledgement_due_email_sent": {
+              "bsonType": "bool"
+            },
+            "acknowledgement_due_email_sent_on": {
+              "bsonType": "string"
+            },
+            "action_status": {
+              "bsonType": "string"
+            },
+            "additional_resource": {
+              "bsonType": "string"
+            },
+            "alias": {
+              "bsonType": "string"
+            },
+            "assigned_on": {
+              "bsonType": "string"
+            },
+            "attendance": {
+              "bsonType": "string"
+            },
+            "certificate": {
+              "bsonType": "string"
+            },
+            "certificate_expiry_date": {
+              "bsonType": "string"
+            },
+            "certificate_issue_date": {
+              "bsonType": "string"
+            },
+            "completed_on": {
+              "bsonType": "string"
+            },
+            "confirmation_sent_on": {
+              "bsonType": "string"
+            },
+            "course_code": {
+              "bsonType": "string"
+            },
+            "custom_fields": {
+              "bsonType": "array"
+            },
+            "date_added": {
+              "bsonType": "string"
+            },
+            "date_updated": {
+              "bsonType": "string"
+            },
+            "description": {
+              "bsonType": "string"
+            },
+            "email_recipients": {
+              "bsonType": "object",
+              "properties": {
+                "bcc": {
+                  "bsonType": "object",
+                  "properties": {
+                    "recipients": {
+                      "bsonType": "array",
+                      "items": {
+                        "bsonType": "object",
+                        "properties": {
+                          "email": {
+                            "bsonType": "string"
+                          },
+                          "name": {
+                            "bsonType": "string"
+                          }
+                        },
+                        "required": [
+                          "email",
+                          "name"
+                        ]
+                      }
+                    },
+                    "type": {
+                      "bsonType": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "cc": {
+                  "bsonType": "object",
+                  "properties": {
+                    "type": {
+                      "bsonType": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                },
+                "to": {
+                  "bsonType": "object",
+                  "properties": {
+                    "admin_role": {
+                      "bsonType": "string"
+                    },
+                    "type": {
+                      "bsonType": "string"
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ]
+                }
+              },
+              "required": [
+                "bcc",
+                "cc",
+                "to"
+              ]
+            },
+            "email_status": {
+              "bsonType": "string"
+            },
+            "email_template_code": {
+              "bsonType": "string"
+            },
+            "enrolled_on": {
+              "bsonType": "string"
+            },
+            "enrolment_date": {
+              "bsonType": "string"
+            },
+            "enrolment_status": {
+              "bsonType": "string"
+            },
+            "exam_assigned_on": {
+              "bsonType": "string"
+            },
+            "exam_available_from": {
+              "bsonType": "string"
+            },
+            "exam_certificate_url": {
+              "bsonType": "string"
+            },
+            "exam_criteria": {
+              "bsonType": "string"
+            },
+            "exam_score": {
+              "bsonType": "int"
+            },
+            "exam_tentative_date": {
+              "bsonType": "string"
+            },
+            "exam_voucher_code": {
+              "bsonType": "string"
+            },
+            "form_status": {
+              "bsonType": "string"
+            },
+            "fullPaid": {
+              "bsonType": "bool"
+            },
+            "hide_from_student": {
+              "bsonType": "string"
+            },
+            "id_action": {
+              "bsonType": "string"
+            },
+            "id_classroom_product": {
+              "bsonType": [
+                "int",
+                "string"
+              ]
+            },
+            "id_classroom_training": {
+              "bsonType": "string"
+            },
+            "id_session": {
+              "bsonType": [
+                "int",
+                "string"
+              ]
+            },
+            "id_web_form": {
+              "bsonType": "int"
+            },
+            "id_webform": {
+              "bsonType": "int"
+            },
+            "interval": {
+              "bsonType": "string"
+            },
+            "is_retake": {
+              "bsonType": "bool"
+            },
+            "is_valid_certificate_url": {
+              "bsonType": "string"
+            },
+            "last_processed_on": {
+              "bsonType": "string"
+            },
+            "learning_resource_title": {
+              "bsonType": "string"
+            },
+            "marked_as_completed": {
+              "bsonType": "bool"
+            },
+            "marked_completed_on": {
+              "bsonType": "string"
+            },
+            "next_action": {
+              "bsonType": [
+                "string",
+                "null"
+              ]
+            },
+            "notification_email_template": {
+              "bsonType": "string"
+            },
+            "notification_sent_on": {
+              "bsonType": "string"
+            },
+            "one_hr_reminder_sent_for": {
+              "bsonType": "string"
+            },
+            "proceed_further": {
+              "bsonType": "bool"
+            },
+            "process_criteria": {
+              "bsonType": "int"
+            },
+            "process_on_classroom_assignment": {
+              "bsonType": "int"
+            },
+            "related_action_id": {
+              "bsonType": "string"
+            },
+            "related_session": {
+              "bsonType": "string"
+            },
+            "related_to": {
+              "bsonType": "string"
+            },
+            "reminder_before": {
+              "bsonType": "string"
+            },
+            "reminder_email_template": {
+              "bsonType": "string"
+            },
+            "reminder_failed_reason": {
+              "bsonType": "string"
+            },
+            "reminder_send_for": {
+              "bsonType": "string"
+            },
+            "reminder_send_on": {
+              "bsonType": "string"
+            },
+            "reminder_sent": {
+              "bsonType": "bool"
+            },
+            "reminder_sent_on": {
+              "bsonType": "string"
+            },
+            "result": {
+              "bsonType": "string"
+            },
+            "result_review": {
+              "bsonType": "string"
+            },
+            "retake_allowed": {
+              "bsonType": "bool"
+            },
+            "reviewed_by": {
+              "bsonType": "string"
+            },
+            "reviewed_on": {
+              "bsonType": "string"
+            },
+            "script_file_name": {
+              "bsonType": "string"
+            },
+            "send_notification": {
+              "bsonType": "string"
+            },
+            "send_reminder": {
+              "bsonType": "string"
+            },
+            "session_type": {
+              "bsonType": "string"
+            },
+            "skipped_by": {
+              "bsonType": "int"
+            },
+            "skipped_on": {
+              "bsonType": "string"
+            },
+            "status": {
+              "bsonType": "string"
+            },
+            "status_reason": {
+              "bsonType": "string"
+            },
+            "status_text": {
+              "bsonType": "string"
+            },
+            "submitted_on": {
+              "bsonType": "string"
+            },
+            "title": {
+              "bsonType": "string"
+            },
+            "type": {
+              "bsonType": "string"
+            },
+            "video_code": {
+              "bsonType": "string"
+            },
+            "video_platform": {
+              "bsonType": "string"
+            },
+            "video_status": {
+              "bsonType": "string"
+            },
+            "video_watched_on": {
+              "bsonType": "string"
+            },
+            "voucher_code": {
+              "bsonType": "string"
+            },
+            "voucher_generated": {
+              "bsonType": [
+                "bool",
+                "string"
+              ]
+            },
+            "weightage": {
+              "bsonType": [
+                "string",
+                "int"
+              ]
+            }
+          },
+          "required": [
+            "custom_fields",
+            "date_added",
+            "description",
+            "id_action",
+            "interval",
+            "proceed_further",
+            "status",
+            "title",
+            "type"
+          ]
+        }
+      },
+      "announcement_read": {
+        "bsonType": "int"
+      },
+      "coaching_video_seen": {
+        "bsonType": "int"
+      },
+      "cohort_code": {
+        "bsonType": "string"
+      },
+      "current_action": {
+        "bsonType": "string"
+      },
+      "current_course": {
+        "bsonType": "string"
+      },
+      "hold_on_action": {
+        "bsonType": "string"
+      },
+      "id_student": {
+        "bsonType": "int"
+      },
+      "id_student_course": {
+        "bsonType": "int"
+      },
+      "intro_video_seen": {
+        "bsonType": "int"
+      },
+      "journey_added_on": {
+        "bsonType": "string"
+      },
+      "journey_completed_on": {
+        "bsonType": "string"
+      },
+      "journey_status": {
+        "bsonType": "string"
+      },
+      "journey_updated_on": {
+        "bsonType": "string"
+      },
+      "last_processed_on": {
+        "bsonType": "string"
+      },
+      "programme_code": {
+        "bsonType": "string"
+      },
+      "teams_invite_url": {
+        "bsonType": "string"
+      }
+    }
+  }
+}

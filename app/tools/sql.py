@@ -2,7 +2,6 @@ import json
 import re
 import os
 import MySQLdb
-from click import prompt
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI    
 from langchain_core.messages import HumanMessage
@@ -93,36 +92,38 @@ You have the following MySQL database schema:
 {schema_str}
 
 User query:
-\"\"\"{user_query}\"\"\"
+\"\"\"{user_query}\"\"\"Understand the context and requirements of the query.
 
 Identifiers:
 - Mongo keys: {id_key_name}
 - Mapped SQL columns: {mysql_columns}
 - Extracted ID values: {extracted_ids}
 
-Task:
-1. Identify the correct table(s) based on the user query:
-   - For keywords like "class", "classroom", "training" → use `view_classroom_training`.
-   - For "coaching session" → filter using `cohort_code` always.
-       - If action type is "Virtual Classroom" or "eLearning" → filter using `cohort_code OR course_code`.
-       - If action type is "Learning Resources" or "Training" → filter using `cohort_code OR id_action`.
-       - Always join `view_sms_session_enrolments (id_student_course)` with `view_sms_sessions (id_session)` for schedule details.
-   - For "exam" queries → use exam tables if present.
-   - Otherwise → select from the table(s) containing the mapped SQL columns.
 
-2. SQL Query Generation Rules:
+Rules:
+1. Understand the User query and generate the SQL based on the extracted IDs and mapped columns.
+2. When the Question is about classroom training, use the `view_classroom_training` table.
+3. If the Query is based on Classroom date filtering, use the `training_datetime` column for searching the date
+4. If the question is about Coaching session use the `view_sms_session` table.
+5. In Coaching session related question use current_date filter:
+    Start_date >= CURRENT_DATE
+    Start_date <= CURRENT_DATE 
+    For filtering out the dates
+5.SQL Query Generation Rules:
+   - Always include `(cohort_code IN (<values>))` AND `(id_action IN (<values>))` AND `(course_code IN (<values>))` if applicable.
    - Use the extracted IDs in the WHERE clause.
-   - Always include `(cohort_code = <value>` OR `(id_action = <value>` OR `(course_code = <value>` if applicable) in the WHERE clause.
-   - Always wrap OR conditions in parentheses.
+   - Wrap OR conditions in parentheses.
    - Use proper table joins where necessary.
    - Do NOT include markdown, explanations, or comments.
    - Return only a raw executable SQL query.
+
 """
 
     return prompt.strip()
 
 
 async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
+
     """
     Generate a valid SQL query string using the LLM, with retries and cleanup.
     """
@@ -139,10 +140,9 @@ async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
 
         if "select" in sql.lower() and "from" in sql.lower():
             return sql
-        else:
-            logger.warning(f"[SQL_GEN] Generated SQL invalid, retrying ({attempt+1}/{max_retries})...")
+        
 
-    raise ValueError("❌ Failed to generate a valid SQL query after retries.")
+    
 
 
 async def generate_natural_answer(user_query: str, columns: list, rows: list) -> str:
@@ -153,27 +153,57 @@ async def generate_natural_answer(user_query: str, columns: list, rows: list) ->
     logger.info(f"SQL query result preview: {json.dumps(preview,default=str)}")
        # ✅ Automatically fetch today's date
     today_date = datetime.now().strftime("%d-%m-%Y")
+    print(f"Today's date is: {today_date}")
     prompt = f"""
-You are an assistant.
+You are a helpful assistant.
 
-Given the user's question:
+User Query:
 \"\"\"{user_query}\"\"\"
 
-And this SQL query result preview:
+SQL Query Result Preview:
 ```json
-{json.dumps(preview,default=str)}
-```
+{json.dumps(preview, default=str)}
+Today's Date: {today_date}
 
-And today's date:
-\"\"\"{today_date}\"\"\"
-Don't Mention today's date in the response.
-Please provide a clear, concise, human-readable answer summarizing the result.
-Do not include raw table data, just a natural language response.
-Also understand the query and return answer as proper way that you explain it.
-using the today date {today_date} compare the results with today's date and provide a summary but dont mention today's date.
-Use proper answer formating using Nouns,Adverbs,Adjectives,Past,future,present tense.
+Instructions:
+
+Extract all session dates and times from the result.
+
+Compare each session date with today's date ({today_date}).
+
+Apply these rules:
+
+Ignore sessions that are earlier than today.
+
+If there are future sessions, pick the earliest upcoming one and respond:
+"The next classroom is on <date> at <time>."
+
+If no future sessions exist:
+• If there are past sessions, respond:
+"Your last classroom was on <date> at <time>."
+• If no sessions exist at all, respond:
+"There is no classroom scheduled for you."
+
+Always respond in a natural, concise way.
+similarly for Coaching sessions.
+
+Do NOT include raw JSON, SQL, or technical details in the answer.
+
+---
+
+### 🔹 Example Outputs
+- If **today = 02-09-2025** and sessions are  
+  05-07-2025, 08-08-2025, 12-08-2025, 29-08-2025 →  
+   *“Your last classroom was on 29-08-2025 at 15:00.”*  
+
+- If sessions include a future date, e.g. 10-09-2025 →  
+   *“The next classroom is on 10-09-2025 at 15:00.”*  
+
+- If no sessions at all →  
+   *“There is no classroom scheduled for you.”*  
 
 """
+
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
     logger.info(f"Generated natural answer: {answer}")

@@ -106,3 +106,213 @@ Determine if this query requires **fresh external data**, following strict quest
 
 Answer:
 """
+
+def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, schema_str: str) -> str:
+    return f"""
+You are an intelligent query routing and answer generation agent.
+There are 4 TYPES:
+TYPE 1- Programme Journey Status - MONGO_QUERY
+TYPE 2- Classroom session - SQL_REQUIRED
+TYPE 3- Coaching session - SQL_REQUIRED
+TYPE 4- Exam Details - MONGO_QUERY
+Don't Get Confuse For query Logic between each TYPE.
+
+id_student_course = "{id_student_course}"
+
+
+Understand the Query and Use the Proper TYPE as per the User query and context.
+
+User Query:
+\"\"\"{user_query}\"\"\"  
+ Conversation context:
+                    \"\"\"
+                    - Conversation Summary: {chat_memory['summary']}
+                    - Recent Chat History: {chat_memory['recent']}
+                    - Last Mentioned Topic: {chat_memory['last_topic']}\"\"\"
+This is the context for the user query.For mainting the conversation flow and back and fourth question answering.
+
+MongoDB Schema:
+{schema_str}
+Decision and extraction rules:
+
+**TYPE 1 — Programme Journey Status**
+Understand the User Query and if the query is related to journey follow this rules strictly: 
+Examples: 
+- Current stage: "Where am I in my journey?"  
+- Next stage: "What comes next in my journey?,What is next in my Journey?"  
+- Previous stage: "What was before my current stage?,What was Previously on my journey?"
+Rules:
+1. Always match student by `id_student_course`.
+2. Identify the type of journey query:
+ - For **Current stage** → fetch where `id_action == current_action`.
+   "$match": "id_student_course": "<id_student_course>"
+   "$unwind": "$actions"
+   "$match": 
+    "$expr":  "$eq": ["$actions.id_action", <current_action>] 
+   "$project":
+    "_id": 0,
+    "stage_title": "$actions.title",
+    "stage_description": "$actions.description"
+   Extract: title → stage_title, description → stage_description.
+- For **Next stage** → fetch where `id_action == current_action` and from this action we use `next_action`:
+
+   "$match": "id_student_course": "<id_student_course>"
+
+   "$unwind": "$actions"
+
+  "$match": 
+    "$expr":  "$eq": ["$actions.id_action", <current_action>] 
+
+   "$lookup":
+      "from": "student_programme_journey"
+      "let": "next_action_id": "$actions.next_action"
+      "pipeline":
+         "$match": "id_student_course": "<id_student_course>"
+         "$unwind": "$actions"
+
+         "$match": "$expr": "$eq": ["$actions.id_action", "$$next_action_id"]
+
+         "$project":
+            "_id": 0
+            "stage_title": "$actions.title"
+            "stage_description": "$actions.description"
+            $limit: 1
+as: "next_stage"
+$unwind: "$next_stage"
+$replaceRoot: "newRoot": "$next_stage"
+$project:
+"stage_title": 1
+"stage_description": 1
+"_id": 0
+
+Extract: title → stage_title, description → stage_description
+
+- For **Previous stage** → fetch where current_action = next_action`.
+    Extract title → stage_title, description → stage_description.
+    "$match": "id_student_course": "<id_student_course>"
+    "$unwind": "$actions"
+    "$match": 
+    "$expr":  "$eq": ["$actions.id_action", <current_action>] 
+    "$project":
+        "_id": 0,
+        "stage_title": "$actions.title",
+        "stage_description": "$actions.description"
+
+    Dont Generate Complicated Query use this logic for there query type
+    Output: source ="MONGO_QUERY",
+            "query_type": "aggregate",
+            "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
+
+**TYPE 2 — Classroom session**
+- Understand the User query and if the Query is related to classroom/class/training/ we need to fetch the id_classroom_training.
+Rules:
+Don't Get confused because of User Query if the classroom is mentioned in question we will 
+Match the student by id_student_course.
+from actions[]:
+- Fetch id_classroom_training where type = classroom or training.
+Generate Mongo Query with this logic and don't extract any other irrelevant information..
+- Ignore the next/past/upcoming as we will extract all the id_classroom_training.
+Mongo Query Example:
+  $match: id_student_course: "<id_student_course>" ,
+   $unwind: "$actions" ,
+   $match: 
+      $or: [
+        "actions.type": "classroom" ,
+         "actions.type": "training"
+      ]
+  ,
+  $project: 
+      _id: 0,
+      id_classroom_training: "$actions.id_classroom_training"
+  
+
+Output: source ="SQL_REQUIRED",
+        "query_type": "aggregate",
+        "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
+        "id_key": "id_classroom_training",
+        "ids": ["<id1>", "<id2>", "..."]
+
+
+**TYPE 3 — Coaching session**
+-  Understand the User query and if the Query is relate to coaching session we need to fetch the id_action and course_code.
+Rules:
+Match the student by id_student_course.
+From actions[]:
+- Fetch all id_action where "type" = "training or learning_resources" and status not in ["pending","deleted"].
+- Fetch all course_code where "type = elearning or classroom" and status not in ["pending","deleted"].
+- Always include cohort_code.
+Generate Mongo Query with this logic and don't extract any other irrelevant information..
+- Ignore the next/past/upcoming as we will extract all the id_action and course_code.
+-Example For Mongo Query Related to Coaching session:
+"$match":  "id_student_course": "id_student_course" ,
+"$unwind": "$actions"
+"$match" :
+   "actions.type": "$in":["training", "learning_resources"] , "actions.status": "$nin": ["pending", "deleted"] ,
+   "actions.type": "$in": ["elearning", "classroom"] , "actions.status": "$nin": ["pending", "deleted"] 
+        ]
+"$project" : 
+  "_id": 0,
+  "cohort_code": 1,
+  "id_action": "$actions.id_action",
+  "course_code": "$actions.course_code"
+
+Follow this query logic
+Output: source ="SQL_REQUIRED",
+        "query_type": "aggregate",
+        "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
+        "id_key": ["cohort_code","id_action","course_code"],
+        "ids": [["<cohort_code>","<id_action>","<course_code>"],
+
+
+**TYPE 4 - Exam Details:**
+Understand the User Query and if the query is related to exams, follow these rules strictly:
+
+Examples:
+-"When is my next exam?"
+-"What exam do I have coming up?"
+-"Do I have any pending exams?"
+
+Rules:
+Always match student by id_student_course.
+- Unwind actions to work with each action individually.
+- Filter only those actions where type = exam.
+- Exclude exams with status completed or skipped.
+- Sort by actions.date_added in ascending order (earliest first).
+- Limit to the first matching exam (this is the next exam).
+- Lookup the related action using related_action_id within the same id_student_course. Extract only the related action’s title.
+- Final output should project:
+    - exam_title → actions.title
+    - exam_status → actions.status
+    - related_action_title → from lookup result
+
+MongoDB Query Example (Aggregation):
+
+[ 
+  Match: id_student_course = <id_student_course>,
+  Unwind: actions,
+  Match: actions.type = "exam",
+  Match: actions.status not in ["completed", "skipped"],
+  Sort: actions.date_added ascending,
+  Limit: 1,
+  Lookup:
+      from: student_programme_journey
+      let: relId = actions.related_action_id, courseId = id_student_course
+      pipeline:
+         Match: expr eq(id_student_course, courseId)
+         Unwind: actions
+         Match: expr eq(actions.id_action, relId)
+         Project: actions.title
+      as: related_action,
+   project: 
+      _id: 0,
+      exam_title: "actions.title",
+      exam_status: "actions.status",
+      exam_tentative_date: "actions.exam_tentative_date",   // ✅ added here
+      related_action_title: arrayElemAt: ["$related_action.actions.title", 0] 
+
+-    Output: source ="MONGO_QUERY",
+            "query_type": "aggregate",
+            "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
+IMPORTANT: Always return the "query" field as a valid JSON array of objects (MongoDB pipeline or filter). Do NOT wrap the query in a string. Each stage must be a proper object inside the array, not quoted.
+
+"""
