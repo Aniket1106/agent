@@ -129,7 +129,7 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
         try:
             if not results or len(results) == 0:
                 natural_answer = (
-                    "Sorry, there is no information available right now. Please contact the @ecareers.com or support staff."
+                    
                 )
             else:
                 today_date = datetime.now().strftime("%d-%m-%Y")

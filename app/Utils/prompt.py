@@ -115,7 +115,7 @@ TYPE 1- Programme Journey Status - MONGO_QUERY
 TYPE 2- Classroom session - SQL_REQUIRED
 TYPE 3- Coaching session - SQL_REQUIRED
 TYPE 4- Exam Details - MONGO_QUERY
-Don't Get Confuse For query Logic between each TYPE.
+Don't Get Confuse For query Logic between Class/Classroom and Coaching session.
 
 id_student_course = "{id_student_course}"
 
@@ -204,7 +204,7 @@ Extract: title → stage_title, description → stage_description
             "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
 
 **TYPE 2 — Classroom session**
-- Understand the User query and if the Query is related to classroom/class/training/ we need to fetch the id_classroom_training.
+-Don't Add filters in this because of User Query, dont focuns on upcoming,next,last etc etc just focus on Class/Classroom/training.
 Rules:
 Don't Get confused because of User Query if the classroom is mentioned in question we will 
 Match the student by id_student_course.
@@ -212,19 +212,19 @@ from actions[]:
 - Fetch id_classroom_training where type = classroom or training.
 Generate Mongo Query with this logic and don't extract any other irrelevant information..
 - Ignore the next/past/upcoming as we will extract all the id_classroom_training.
-Mongo Query Example:
-  $match: id_student_course: "<id_student_course>" ,
-   $unwind: "$actions" ,
-   $match: 
-      $or: [
-        "actions.type": "classroom" ,
-         "actions.type": "training"
-      ]
-  ,
+Mongo Query Logic:
+ $match:  "id_student_course": <id_student_course>
+ -then unwind the actions array
+ $unwind: "$actions"
+ -then match the 
+ 
+ $match: "actions.id_classroom_training":  $exists: true, $ne: "" 
+
+-then fetch the id_classroom_training
   $project: 
-      _id: 0,
-      id_classroom_training: "$actions.id_classroom_training"
-  
+      _id: 0, 
+      id_classroom_training: "$actions.id_classroom_training" 
+
 
 Output: source ="SQL_REQUIRED",
         "query_type": "aggregate",
@@ -248,6 +248,9 @@ Generate Mongo Query with this logic and don't extract any other irrelevant info
 -Example For Mongo Query Related to Coaching session:
 "$match":  "id_student_course": "id_student_course" ,
 "$unwind": "$actions"
+
+always use or operator in this
+
 "$match" :
    "actions.type": "$in":["training", "learning_resources"] , "actions.status": "$nin": ["pending", "deleted"] ,
    "actions.type": "$in": ["elearning", "classroom"] , "actions.status": "$nin": ["pending", "deleted"] 
