@@ -179,7 +179,8 @@ INSTRUCTIONS FOR ANALYSIS:
 3. Compare session dates with today's date.
 4. Generate a natural response in proper format:
    - Next/upcoming: "Your next [session_type] is on [date] at [time]."Comapre dates and if the dates are in past and {today_date_str} is current date then answer with this :Okay, I checked the schedule for your <session_type> sessions, and it looks like there aren't any currently scheduled.
-   - Last/previous: "Your last [session_type] was on [date] at [time]."
+     If the the dates are in future and {today_date_str} is current date then answer with this : "Your next [session_type] is on [date] at [time]."
+    - Last/previous: "Your last [session_type] was on [date] at [time]."
    - Today: "Your [session_type] is today ([date]) at [time]."
 5. Only include relevant sessions and requested session type.
 6. Properly format dates (e.g., "29th August 2025").
