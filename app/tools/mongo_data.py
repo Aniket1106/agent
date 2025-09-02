@@ -196,7 +196,7 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
             id_key = [id_key]
 
         if query_str and query_type in ["aggregate", "find"]:
-            query = None
+           
             try:
                 if isinstance(query_str, str):
                     # 🚨 Prevent placeholder issues
