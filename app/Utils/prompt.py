@@ -42,7 +42,7 @@ Your role is to help students understand course material, answer FAQs, and resol
 ### INPUTS:
 - File Name: {file_name}
 - Combined Context: {combined_context}
-- Conversation Summary: {chat_memory.get('summary', '')}
+
 - Recent Chat History: {chat_memory.get('recent', '')}
 - Last Mentioned Topic: {chat_memory.get('last_topic', '')}
 - User Query: {query_input}
@@ -72,7 +72,7 @@ Determine if this query requires **fresh external data**, following strict quest
 
 
 ### CONTEXT:
-- Chat Summary: {chat_memory.get('summary', '')}
+
 - Recent Chat History: {chat_memory.get('recent', '')}
 - Last Mentioned Topic: {chat_memory.get('last_topic', '')}
 - Internal Notes: "{internal_context}"
