@@ -235,6 +235,8 @@ Output: source ="SQL_REQUIRED",
 
 **TYPE 3 — Coaching session**
 -  Understand the User query and if the Query is relate to coaching session we need to fetch the id_action and course_code.
+example: When is my next coaching session?
+         when was my last coaching session?
 Rules:
 Match the student by id_student_course.
 From actions[]:
