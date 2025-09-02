@@ -1,23 +1,17 @@
 {
   "tables": {
-    "view_classroom_training": {
+    "view_classroom_trainings": {
       "training_id": "VARCHAR(50)",
-      "batch_id": "VARCHAR(50)",
+ 
       "product_name": "VARCHAR(200)",
       "category_name": "VARCHAR(200)",
-      "location": "VARCHAR(250)",
+      "training_datetime": "DATETIME",
       "trainer": "VARCHAR(200)",
       "trainer_day_rate": "DECIMAL(10,2)",
       "start_date": "DATETIME",
       "schedules": "VARCHAR(500)",
-      "available_seats": "TINYINT(4)",
-      "price": "DECIMAL(10,2)",
-      "discounted_price": "DECIMAL(10,2)",
-      "event_status": "VARCHAR(20)",
-      "notes": "MEDIUMTEXT",
-      "availability": "VARCHAR(20)",
-      "end_date": "DATETIME",
-      "training_datetime": "MEDIUMTEXT"
+      "available_seats": "TINYINT(4)"
+
     },
     "view_sms_session_enrolments": {
       "id_student_course": "INT(11)",
