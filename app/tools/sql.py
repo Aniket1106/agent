@@ -106,16 +106,19 @@ Rules:
 3. If the Query is based on Classroom date filtering, use the `training_datetime` column for searching the date
 4. If the question is about Coaching session use the `view_sms_session` table.
 5. In Coaching session related question use current_date filter:
-    Start_date >= CURRENT_DATE
-    Start_date <= CURRENT_DATE 
+    Start_date >= CURRENT_DATE USE MINIMUN with schema
+    Start_date <= CURRENT_DATE  Use MAXIMUN with schema
     For filtering out the dates
-5.SQL Query Generation Rules:
+6.SQL Query Generation Rules:
    - Always include `(cohort_code IN (<values>))` AND `(id_action IN (<values>))` AND `(course_code IN (<values>))` if applicable.
    - Use the extracted IDs in the WHERE clause.
    - Wrap OR conditions in parentheses.
    - Use proper table joins where necessary.
    - Do NOT include markdown, explanations, or comments.
    - Return only a raw executable SQL query.
+
+
+
 
 """
 
@@ -145,66 +148,46 @@ async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
     
 
 
+
 async def generate_natural_answer(user_query: str, columns: list, rows: list) -> str:
-    preview = {
-        "columns": columns,
-        "rows": rows
-    }
-    logger.info(f"SQL query result preview: {json.dumps(preview,default=str)}")
-       # ✅ Automatically fetch today's date
-    today_date = datetime.now().strftime("%d-%m-%Y")
-    print(f"Today's date is: {today_date}")
+    """
+    Generate a natural answer for the user's query about classroom or coaching sessions.
+    Instead of parsing JSON, inject the raw SQL result directly into the LLM prompt.
+    """
+    today_date_str = datetime.now().strftime("%d-%m-%Y")
+
+    # Convert rows into a readable table-like string for the prompt
+    row_strs = []
+    for row in rows:
+        row_items = [f"{col}: {val}" for col, val in zip(columns, row)]
+        row_strs.append("{ " + ", ".join(row_items) + " }")
+    session_data_str = "[\n  " + ",\n  ".join(row_strs) + "\n]"
+
     prompt = f"""
-You are a helpful assistant.
+You are a helpful assistant that provides precise information about student sessions.
 
-User Query:
-\"\"\"{user_query}\"\"\"
+USER QUERY: \"\"\"{user_query}\"\"\"
 
-SQL Query Result Preview:
-```json
-{json.dumps(preview, default=str)}
-Today's Date: {today_date}
+RAW SESSION DATA: {session_data_str}
 
-Instructions:
+TODAY'S DATE: {today_date_str}
 
-Extract all session dates and times from the result.
+INSTRUCTIONS FOR ANALYSIS:
 
-Compare each session date with today's date ({today_date}).
-
-Apply these rules:
-
-Ignore sessions that are earlier than today.
-
-If there are future sessions, pick the earliest upcoming one and respond:
-"The next classroom is on <date> at <time>."
-
-If no future sessions exist:
-• If there are past sessions, respond:
-"Your last classroom was on <date> at <time>."
-• If no sessions exist at all, respond:
-"There is no classroom scheduled for you."
-
-Always respond in a natural, concise way.
-similarly for Coaching sessions.
-
-Do NOT include raw JSON, SQL, or technical details in the answer.
-
----
-
-### 🔹 Example Outputs
-- If **today = 02-09-2025** and sessions are  
-  05-07-2025, 08-08-2025, 12-08-2025, 29-08-2025 →  
-   *“Your last classroom was on 29-08-2025 at 15:00.”*  
-
-- If sessions include a future date, e.g. 10-09-2025 →  
-   *“The next classroom is on 10-09-2025 at 15:00.”*  
-
-- If no sessions at all →  
-   *“There is no classroom scheduled for you.”*  
+1. Identify session type from the query: classroom or coaching.
+2. Identify time reference from the query: next/upcoming, last/previous, or today.
+3. Compare session dates with today's date.
+4. Generate a natural response in proper format:
+   - Next/upcoming: "Your next [session_type] is on [date] at [time]."Comapre dates and if the dates are in past and {today_date_str} is current date then answer with this :Okay, I checked the schedule for your <session_type> sessions, and it looks like there aren't any currently scheduled.
+   - Last/previous: "Your last [session_type] was on [date] at [time]."
+   - Today: "Your [session_type] is today ([date]) at [time]."
+5. Only include relevant sessions and requested session type.
+6. Properly format dates (e.g., "29th August 2025").
+7. Do not return raw JSON or extra information.
 
 """
 
+    # Call your LLM
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
-    logger.info(f"Generated natural answer: {answer}")
     return answer
