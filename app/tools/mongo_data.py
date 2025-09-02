@@ -128,7 +128,9 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
         # Step 7: Generate natural answer using results
         try:
             if not results or len(results) == 0:
-                logger.error(f"[MONGO] No results found.")
+                natural_answer = (
+                    "Sorry, there is no information available right now. Please contact the @ecareers.com or support staff."
+                )
             else:
                 today_date = datetime.now().strftime("%d-%m-%Y")
                 answer_prompt = f"""
@@ -174,12 +176,12 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
                     {results}
                 """
                 response = await llm_mongo.agenerate([[HumanMessage(content=answer_prompt)]])
-     
+                natural_answer = response.generations[0][0].text.strip()
         except Exception as e:
             logger.error(f"[MONGO] LLM failed to generate natural answer: {e}")
 
         # ✅ Add "answer" only after successful execution
-     
+        json_output["answer"] = natural_answer
         json_output["results"] = results
         return json_output
 
