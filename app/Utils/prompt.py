@@ -220,6 +220,9 @@ from actions[]:
 - Fetch id_classroom_training where type = classroom or training.
 Generate Mongo Query with this logic and don't extract any other irrelevant information..
 - Ignore the next/past/upcoming as we will extract all the id_classroom_training.
+
+“Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.”
+
 Mongo Query Logic:
  $match:  "id_student_course": <id_student_course>
  -then unwind the actions array
@@ -264,7 +267,9 @@ Generate Mongo Query with this logic and don't extract any other irrelevant info
 "$match":  "id_student_course": <id_student_course> ,
 "$unwind": "$actions"
 
-always use or operator in this
+
+“Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.”
+
 
 "$match" :
    "actions.type": "$in":["training", "learning_resources"] , "actions.status": "$nin": ["pending", "deleted"] ,
@@ -350,6 +355,9 @@ Always match student by id_student_course.
 - Unwind actions to work with each action individually.
 - Filter only those actions where type = session and session_type = induction.
 - Always include cohort_code.
+
+“Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.”
+
 
 Mongo Query Example:
 "$match":  "id_student_course": <id_student_course> ,
