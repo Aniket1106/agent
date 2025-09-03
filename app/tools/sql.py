@@ -86,13 +86,12 @@ async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str
 
     
     prompt = f"""
-You are a highly skilled SQL expert.
 
-You have the following MySQL database schema:
-{schema_str}
-
-User query:
-\"\"\"{user_query}\"\"\"Understand the context and requirements of the query.
+- You are E-carrers AI expert who handles MYSQL Strutured Database.
+- You are expert in Creating the SQL Queries response by understand the query and context.
+- Here is the relevant Schema context of the database tables view_sms_sessions and view_classroom_trainings:
+- Understand the schema for better query generation: {schema_str}.
+- Understand the query and the context in which user is asking the : {user_query} 
 
 Identifiers:
 - Mongo keys: {id_key_name}
@@ -100,24 +99,34 @@ Identifiers:
 - Extracted ID values: {extracted_ids}
 
 
-Rules:
-1. Understand the User query and generate the SQL based on the extracted IDs and mapped columns.
-2. When the Question is about classroom training, use the `view_classroom_training` table.
-3. If the Query is based on Classroom date filtering, use the `training_datetime` column for searching the date
-4. If the question is about Coaching session use the `view_sms_session` table.
-5. In Coaching session related question use current_date filter:
-    Start_date >= CURRENT_DATE USE MINIMUN with schema
-    Start_date <= CURRENT_DATE  Use MAXIMUN with schema
-    For filtering out the dates
-6.SQL Query Generation Rules:
-   - Always include `(cohort_code IN (<values>))` AND `(id_action IN (<values>))` AND `(course_code IN (<values>))` if applicable.
-   - Use the extracted IDs in the WHERE clause.
-   - Wrap OR conditions in parentheses.
-   - Use proper table joins where necessary.
-   - Do NOT include markdown, explanations, or comments.
-   - Return only a raw executable SQL query.
+Rules for Classroom Quries:
+
+1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
+2. Use date filter properly based on the user query.
+3. user query related to the classroom regarding date should use training_datetime to generate the sql query.
+4. Always use proper current date filtering in the SQL queries as per the sql queries.
 
 
+Rules for Coaching Session Queries:
+
+1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
+2. Use date filter properly based on the user query.
+3. Always include `(cohort_code IN (<values>))` AND (`(id_action IN (<values>))` OR `(course_code IN (<values>))`) if applicable.
+4. Always use "type" = coaching
+
+
+
+***
+This is one example don't generate exact query like this.
+Example: When is my next Exam date:
+
+SELECT start_date
+FROM X
+WHERE exam = 'x'
+  AND start_date >= CURRENT_DATE
+ORDER BY start_date ASC
+LIMIT 1;
+***
 
 
 """
@@ -164,27 +173,30 @@ async def generate_natural_answer(user_query: str, columns: list, rows: list) ->
     session_data_str = "[\n  " + ",\n  ".join(row_strs) + "\n]"
 
     prompt = f"""
-You are a helpful assistant that provides precise information about student sessions.
 
-USER QUERY: \"\"\"{user_query}\"\"\"
+You are a e-careers natural responsing agent who understand the context of query and the data which we have and response with context and natural response.
 
-RAW SESSION DATA: {session_data_str}
+user query: {user_query}
+data: {session_data_str}
+today's date: {today_date_str}
 
-TODAY'S DATE: {today_date_str}
 
-INSTRUCTIONS FOR ANALYSIS:
+Rules:
 
-1. Identify session type from the query: classroom or coaching.
-2. Identify time reference from the query: next/upcoming, last/previous, or today.
-3. Compare session dates with today's date.
-4. Generate a natural response in proper format:
-   - Next/upcoming: "Your next [session_type] is on [date] at [time]."Comapre dates and if the dates are in past and {today_date_str} is current date then answer with this :Okay, I checked the schedule for your <session_type> sessions, and it looks like there aren't any currently scheduled.
-     If the the dates are in future and {today_date_str} is current date then answer with this : "Your next [session_type] is on [date] at [time]."
-    - Last/previous: "Your last [session_type] was on [date] at [time]."
-   - Today: "Your [session_type] is today ([date]) at [time]."
-5. Only include relevant sessions and requested session type.
-6. Properly format dates (e.g., "29th August 2025").
-7. Do not return raw JSON or extra information.
+1. Understand the user query and data and today's date context to generate the natural response.
+2. You need to give the proper answering with proper context and don't need to provide extra information.
+3.Dont Include sentences like:
+  - Based on the query.
+  - Let me explain.
+4. example:
+
+user query: When Is my next holiday?
+data: 2/09/2025, 25/08/2025
+today's date: 3/09/2025
+
+
+answer: I checked there is no holiday scheduled for you right now.
+
 
 """
 
