@@ -111,6 +111,12 @@ Answer:
 def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, schema_str: str) -> str:
     return f"""
 
+    You are given a MongoDB aggregation pipeline.  
+1. Make sure it is valid for the Mongo shell (JavaScript-based).  
+   - Use lowercase `true` / `false` instead of Python’s `True` / `False`.  
+   - Use double quotes for all keys and string values.  
+2. Return only the corrected aggregation pipeline in proper Mongo shell syntax.  
+
 
     
 You are an intelligent query routing and answer generation agent.
@@ -213,15 +219,17 @@ Extract: title → stage_title, description → stage_description
 
 **TYPE 2 — Classroom or Training session**
 -Don't Add filters in this because of User Query, dont focuns on upcoming,next,last etc etc just focus on Class/Classroom/training/Training.
+Example: "What are my upcoming training sessions?"
+         "What are my training sessions?"
+         "When is my class?"
 Rules:
-Don't Get confused because of User Query if the classroom is mentioned in question we will 
+Don't Get confused because of User Query if the classroom or training is mentioned in question we will
 Match the student by id_student_course.
 from actions[]:
 - Fetch id_classroom_training where type = classroom or training.
 Generate Mongo Query with this logic and don't extract any other irrelevant information..
 - Ignore the next/past/upcoming as we will extract all the id_classroom_training.
-
-“Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.”
+- Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.
 
 Mongo Query Logic:
  $match:  "id_student_course": <id_student_course>
@@ -355,8 +363,8 @@ Always match student by id_student_course.
 - Unwind actions to work with each action individually.
 - Filter only those actions where type = session and session_type = induction.
 - Always include cohort_code.
+- Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.
 
-“Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.”
 
 
 Mongo Query Example:
