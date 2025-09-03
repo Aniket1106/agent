@@ -106,6 +106,8 @@ Rules for Classroom Quries or Training:
 2. Use date filter properly based on the user query.
 3. user query related to the classroom regarding date should use training_datetime to generate the sql query.
 4. Always fetch 'product_name' also.
+5. Don't Use the `LIMIT` clause in the SQL queries.
+6. Don't Use Date Filters at all example: CURRENT_DATE
 
 
 Rules for Coaching Session Queries:
