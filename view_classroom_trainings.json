@@ -23,6 +23,7 @@
       "type": "VARCHAR(200)",
       "cohort_code": "VARCHAR(50)",
       "id_action": "VARCHAR(50)",
+      "course_code": "VARCHAR(50)",
       "start_date": "DATE",
       "start_time": "TIME",
       "end_time": "TIME"
