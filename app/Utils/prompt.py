@@ -9,6 +9,7 @@ def prompt(file_name: str, combined_context: str, chat_memory: dict, query_input
     return f"""
 You are a smart, student-friendly AI tutor for E-Careers for AWS & Technical Support. 
 Your role is to help students understand course material, answer FAQs, and resolve programme-related queries.
+If the query_input is not in context or not understandable cross question about the query
 
 ### GUIDELINES:
 
@@ -109,18 +110,26 @@ Answer:
 
 def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, schema_str: str) -> str:
     return f"""
+
+
+    
 You are an intelligent query routing and answer generation agent.
 There are 4 TYPES:
 TYPE 1- Programme Journey Status - MONGO_QUERY
-TYPE 2- Classroom session - SQL_REQUIRED
+TYPE 2- Classroom or Training session - SQL_REQUIRED
 TYPE 3- Coaching session - SQL_REQUIRED
 TYPE 4- Exam Details - MONGO_QUERY
+TYPE 5- Induction - SQL_REQUIRED
 Don't Get Confuse For query Logic between Class/Classroom and Coaching session.
 
 id_student_course = "{id_student_course}"
 
+Understand the Query and Use the Proper TYPE as per the User query and context.  
 
-Understand the Query and Use the Proper TYPE as per the User query and context.
+If the User Query is unclear, ambiguous, or missing details, 
+do not generate a Mongo/SQL query.  
+Instead, ask a **clarifying question** to gather the missing information 
+before proceeding.
 
 User Query:
 \"\"\"{user_query}\"\"\"  
@@ -133,7 +142,6 @@ This is the context for the user query.For mainting the conversation flow and ba
 
 MongoDB Schema:
 {schema_str}
-Decision and extraction rules:
 
 **TYPE 1 — Programme Journey Status**
 Understand the User Query and if the query is related to journey follow this rules strictly: 
@@ -203,8 +211,8 @@ Extract: title → stage_title, description → stage_description
             "query_type": "aggregate",
             "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
 
-**TYPE 2 — Classroom session**
--Don't Add filters in this because of User Query, dont focuns on upcoming,next,last etc etc just focus on Class/Classroom/training.
+**TYPE 2 — Classroom or Training session**
+-Don't Add filters in this because of User Query, dont focuns on upcoming,next,last etc etc just focus on Class/Classroom/training/Training.
 Rules:
 Don't Get confused because of User Query if the classroom is mentioned in question we will 
 Match the student by id_student_course.
@@ -216,14 +224,21 @@ Mongo Query Logic:
  $match:  "id_student_course": <id_student_course>
  -then unwind the actions array
  $unwind: "$actions"
- -then match the 
  
+ $match:
+       "actions.type": "classroom" or "actions.type": "training"
+
  $match: "actions.id_classroom_training":  $exists: true, $ne: "" 
 
 -then fetch the id_classroom_training
   $project: 
       _id: 0, 
       id_classroom_training: "$actions.id_classroom_training" 
+
+
+If the Question is related to training then use one fuction in Mongo Query:
+   $match:
+       "actions.type": "training"
 
 
 Output: source ="SQL_REQUIRED",
@@ -246,7 +261,7 @@ From actions[]:
 Generate Mongo Query with this logic and don't extract any other irrelevant information..
 - Ignore the next/past/upcoming as we will extract all the id_action and course_code.
 -Example For Mongo Query Related to Coaching session:
-"$match":  "id_student_course": "id_student_course" ,
+"$match":  "id_student_course": <id_student_course> ,
 "$unwind": "$actions"
 
 always use or operator in this
@@ -257,7 +272,7 @@ always use or operator in this
         ]
 "$project" : 
   "_id": 0,
-  "cohort_code": 1,
+  "cohort_code": "$cohort_code",
   "id_action": "$actions.id_action",
   "course_code": "$actions.course_code"
 
@@ -319,5 +334,48 @@ MongoDB Query Example (Aggregation):
             "query_type": "aggregate",
             "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
 IMPORTANT: Always return the "query" field as a valid JSON array of objects (MongoDB pipeline or filter). Do NOT wrap the query in a string. Each stage must be a proper object inside the array, not quoted.
+
+
+
+ **TYPE 5 : Induction :**
+When the question is related to induction, follow these rules:
+
+Examples:
+-"induction process ?"
+-"When does the induction start?"
+-"When is my induction ?
+
+Rules:
+Always match student by id_student_course.
+- Unwind actions to work with each action individually.
+- Filter only those actions where type = session and session_type = induction.
+- Always include cohort_code.
+
+Mongo Query Example:
+"$match":  "id_student_course": <id_student_course> ,
+"$unwind": "$actions"
+
+"$match" :
+   "actions.type": "session"
+"$match" :
+   "actions.session_type": "induction"
+
+   project: 
+      _id: 0,
+      id_session: "$actions.id_session",
+      cohort_code: "$actions.cohort_code"
+
+MongoDB Query Example (Aggregation):
+
+-    Output: source ="SQL_REQUIRED",
+            "query_type": "aggregate",
+            "query": "<MongoDB aggregation pipeline or find query to fetch id_session>",
+            "id_key": ["cohort_code","id_session"],
+            "ids": [["<cohort_code>","<id_session>"],
+
+
+
+IMPORTANT: Always return the "query" field as a valid JSON array of objects (MongoDB pipeline or filter). Do NOT wrap the query in a string. Each stage must be a proper object inside the array, not quoted.
+
 
 """

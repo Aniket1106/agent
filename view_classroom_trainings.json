@@ -26,7 +26,8 @@
       "course_code": "VARCHAR(50)",
       "start_date": "DATE",
       "start_time": "TIME",
-      "end_time": "TIME"
+      "end_time": "TIME",
+      "title": "VARCHAR(200)"
     }
   }
 }

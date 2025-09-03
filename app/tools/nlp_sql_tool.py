@@ -122,6 +122,7 @@ async def sql_tool(json_params: str) -> str:
                         """
                         response = await llm.agenerate([[HumanMessage(content=no_data_prompt)]])
                         answer = response.generations[0][0].text.strip()
+                        
                     else:
                         # -----------------------------
                         # 4. Generate natural answer with chat memory
@@ -151,6 +152,7 @@ async def sql_tool(json_params: str) -> str:
                     """
                     response = await llm.agenerate([[HumanMessage(content=error_prompt)]])
                     answer = response.generations[0][0].text.strip()
+                    logger.info(f"SQL Answer : {answer}")
 
     except Exception as e:
         logger.error("[SQL] Error occurred")
@@ -170,5 +172,5 @@ async def sql_tool(json_params: str) -> str:
 
     if not answer:
         logger.error("[SQL] No answer generated.")
-
+    
     return answer

@@ -128,57 +128,58 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
         # Step 7: Generate natural answer using results
         try:
             if not results or len(results) == 0:
-                natural_answer = (
-                    "Sorry, there is no information available right now. Please contact the @ecareers.com or support staff."
-                )
-            else:
-                today_date = datetime.now().strftime("%d-%m-%Y")
-                answer_prompt = f"""
-                You are a helpful assistant.Who provide information about student journeys.Who gives extact answer and does not make assumptions.
-
-                today's date:
-                {today_date}
+                clarification_prompt = f"""
+                You are a helpful assistant for student journeys.
 
                 The user asked:
                 \"\"\"{user_query}\"\"\"
 
                 Conversation context:
-                \"\"\"
+                \"\"\" 
                 - Conversation Summary: {chat_memory['summary']}
                 \"\"\"
 
-                Please provide a natural language answer
-                Don't give extra information just stick with the context
+                The query is unclear, ambiguous, or missing details.  
+                Instead of giving an empty answer, politely **ask a clarifying question** 
+                to gather the missing details from the user before proceeding.
+                """
 
-                Type 1 Journey Related Question:- 
-                - You are currently, Your Next , Your Previous
+                response = await llm_mongo.agenerate([[HumanMessage(content=clarification_prompt)]])
+                natural_answer = response.generations[0][0].text.strip()
 
-                TYPE 4 Exam Details Question:-
-                When user asks about exam details:
-                If exam status is exam_available
-                → Answer:
-                "You can select the date for your exam as per your convenience."
+            else:
+                today_date = datetime.now().strftime("%d-%m-%Y")
+                answer_prompt = f"""
+                You are a helpful assistant. You provide information about student journeys
+                and give exact answers without making assumptions.
 
-                If exam status is one of: on_hold, pending, exam_not_available, exam_not_applicable
-                → Answer:
-                "Exam is not available for you right now. Please complete the '<related_action_title>' to become eligible for the exam."
+                Today's date: {today_date}
 
-                If exam status is one of: exam_voucher_requested, exam_assigned
+                The user asked:
+                \"\"\"{user_query}\"\"\"
 
-                Check exam_tentative_date vs today’s date:
+                Conversation context:
+                \"\"\" 
+                - Conversation Summary: {chat_memory['summary']}
+                \"\"\"
 
-                If exam_tentative_date > today → "Your exam is scheduled on <exam_tentative_date>."
+                Please provide a natural language answer.  
+                Do not add extra information; just stick with the context.
 
-                If exam_tentative_date == today → "Your exam is today (<exam_tentative_date>)."
+                Type 1 Journey Related Question:
+                - You are currently, Your Next, Your Previous
 
-                If exam_tentative_date < today → "Your exam was on <exam_tentative_date>."
+                TYPE 4 Exam Details Question:
+                Follow rules for exam status and tentative date handling.
 
-                    {results}
+                Results:
+                {results}
                 """
                 response = await llm_mongo.agenerate([[HumanMessage(content=answer_prompt)]])
                 natural_answer = response.generations[0][0].text.strip()
         except Exception as e:
             logger.error(f"[MONGO] LLM failed to generate natural answer: {e}")
+
 
         # ✅ Add "answer" only after successful execution
         json_output["answer"] = natural_answer

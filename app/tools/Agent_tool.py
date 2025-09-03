@@ -59,8 +59,10 @@ Last Mentioned Topic:
 {chat_last_topic}
 
 Decide whether the user query should go to:
-- sql_tool: For factual student data (attendance, course progress, schedules, start/end dates)
+- sql_tool: For factual student data (attendance, course progress, schedules, start/end dates, Journey , session)
 - rag: For general guidance, FAQs, conceptual questions, greetings, or any non-personalized content
+- rag: If the query is ambiguous or you are unsure for cross questioning.
+
 
 Special Rule for Greetings/Thanks:
 - Always use **rag** to generate polite acknowledgments for greetings or thanks.

@@ -75,7 +75,8 @@ async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str
         "id_student_course": "id_student_course",
         "cohort_code": "cohort_code",
         "id_action": "id_action",
-        "course_code": "course_code"
+        "course_code": "course_code",
+        "id_session": "id_session"
     }
 
     # Map the key(s)
@@ -99,21 +100,34 @@ Identifiers:
 - Extracted ID values: {extracted_ids}
 
 
-Rules for Classroom Quries:
+Rules for Classroom Quries or Training:
 
 1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
 2. Use date filter properly based on the user query.
 3. user query related to the classroom regarding date should use training_datetime to generate the sql query.
 4. Always use proper current date filtering in the SQL queries as per the sql queries.
+5. Always fetch 'title' also.
+6
 
 
 Rules for Coaching Session Queries:
 
 1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
 2. Use date filter properly based on the user query.
-3. Always include `(cohort_code IN (<values>))` AND (`(id_action IN (<values>))` OR `(course_code IN (<values>))`) if applicable.
+3. Always include `cohort_code = (<values>)` AND (`(id_action IN (<values>))` OR `(course_code IN (<values>))`) if applicable.
 4. Always use "type" = coaching
+5. Always fetch 'title' also.
+6. Always fetch start_time also.
 
+
+Rules for Induction Queries:
+
+1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
+2. Use date filter properly based on the user query.
+3. Always include `(cohort_code = (<values>))` AND `(id_session IN (<values>))
+4. Always use "type" = induction
+5. Always fetch 'title' also.
+6. Always fetch 'start_time' also.
 
 
 ***
@@ -171,7 +185,8 @@ async def generate_natural_answer(user_query: str, columns: list, rows: list) ->
         row_items = [f"{col}: {val}" for col, val in zip(columns, row)]
         row_strs.append("{ " + ", ".join(row_items) + " }")
     session_data_str = "[\n  " + ",\n  ".join(row_strs) + "\n]"
-
+    logger.info(f"[NATURAL_ANSWER] Session data string: {session_data_str}")
+    logger.info(f"[NATURAL_ANSWER] Session data for prompt: {session_data_str}")
     prompt = f"""
 
 You are a e-careers natural responsing agent who understand the context of query and the data which we have and response with context and natural response.
@@ -188,19 +203,30 @@ Rules:
 3.Dont Include sentences like:
   - Based on the query.
   - Let me explain.
-4. example:
 
-user query: When Is my next holiday?
-data: 2/09/2025, 25/08/2025
-today's date: 3/09/2025
+4.Understand the user query and data for better understanding to give answer in friendly manner.
+5.If the data[] is empty then provide the answer based on User Query context in friendly manner.
 
 
-answer: I checked there is no holiday scheduled for you right now.
+
+Answer Formating:
+- Provide clear, concise, structured answers.
+-**Bold** key terms and action points.
+Understand the Query and Use the Proper TYPE as per the User query and context.  
+
+If the User Query is unclear, ambiguous, or missing details, 
+do not generate a Mongo/SQL query.  
+Instead, ask a **clarifying question** to gather the missing information 
+before proceeding.
 
 
+
+
+***Follow the Rules Strictly***
 """
 
     # Call your LLM
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
+    logger.info(f"[NATURAL_ANSWER] Generated answer: {answer}")
     return answer
