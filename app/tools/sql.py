@@ -7,7 +7,8 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage
 
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
+
 
 
 
@@ -190,22 +191,30 @@ async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
 
         if "select" in sql.lower() and "from" in sql.lower():
             return sql
-        
+
 
 async def generate_natural_answer(user_query: str, columns: list, rows: list) -> str:
     """
     Generate a natural answer for the user's query about classroom or coaching sessions.
-    Instead of parsing JSON, inject the raw SQL result directly into the LLM prompt.
+    Converts Python datetime/timedelta objects into readable strings for LLM consumption.
     """
-    today_date_str = datetime.now().strftime("%d-%m-%Y")
-    logger.info(f"rows: {rows}")
-    # Convert rows into a readable table-like string for the prompt
-    row_strs = []
+    today = datetime.now().date()
+    today_date_str = today.strftime("%d-%m-%Y")
+    
+    # Convert rows into readable dicts
+    session_data = []
     for row in rows:
-        row_items = [f"{col}: {val}" for col, val in zip(columns, row)]
-        row_strs.append("{ " + ", ".join(row_items) + " }")
-    session_data_str = "[\n  " + ",\n  ".join(row_strs) + "\n]"
-    logger.info(f"[NATURAL_ANSWER] Session data for prompt:\n{session_data_str}")
+        session_dict = {}
+        for col, val in zip(columns, row):
+            if isinstance(val, datetime):
+                val = val.strftime("%B %d, %Y")
+            elif isinstance(val, timedelta):
+                val = (datetime.min + val).strftime("%I:%M %p")
+            session_dict[col] = val
+        session_data.append(session_dict)
+
+    session_data_str = str(session_data)
+    logger.info(f"[NATURAL_ANSWER] Session data for LLM: {session_data_str}")
     
     prompt = f"""
 You are an e-careers natural response agent. You understand the user's query, session data, and today's date, and you respond naturally and concisely.
@@ -216,26 +225,20 @@ today's date: {today_date_str}
 
 Instructions:
 1. Understand the user query and identify temporal intent ("last", "previous", "past", "next", "upcoming", "future").
-2. Extract dates and times from the data and compare with today's date.
+2. Compare each session's date and time with today's date:
    - past: date < today
    - future: date > today
    - present: date == today
-3. Respond in a **friendly and concise way**, highlighting key points in **bold**.
-4. Format dates as "Month Day, Year" and times in 12-hour format with AM/PM.
-5. If user query asks for past session and none exists, say: "You don’t have any past classroom sessions yet."
-6. If user query asks for future session and none exists, say: "You don’t have any upcoming classroom sessions scheduled."
-7. Do not mention today's date in the answer.
-8. If the data is empty, respond based on user query context in a friendly way.
-9. Do not include phrases like "Based on the query" or "Let me explain".
-10. If the user query is unclear, ask a **clarifying question** instead of generating a SQL or Mongo query.
+3. Include session title or product_name in every answer.
+4. If start and end time are available, include both.
+5. Respond in a **friendly and concise way**, highlighting key points in **bold**.
+6. Format dates as "Month Day, Year" and times in 12-hour format with AM/PM.
+7. If no past sessions exist, say: "You don’t have any past classroom sessions yet."
+8. If no upcoming sessions exist, say: "You don’t have any upcoming classroom sessions scheduled."
+9. Do not mention today's date in the answer.
+10. If the data is empty, respond based on user query context in a friendly way.
+11. If the user query is unclear, ask a **clarifying question** instead of generating a SQL or Mongo query.
 
-Example:
-data: [{"title": "Test", "start_date": "2025-06-13", "start_time": "09:30"}]
-query: "When was my induction?"
-response: "Your induction, **Test**, was scheduled on **June 13, 2025**, at **9:30 AM**."
-data: ["title": "Test", "start_date":  "29-09-2025":"rec_platform":"estream","rec_code":"vod-CuwBKvnU","start_time":"15:00","end_time":"16:00","05-07-2025":"rec_platform":"estream","rec_code":"rec-XDvfwnIJ","start_time":"15:00","end_time":"16:00","08-08-2025":]
-query:"When is my next classroom?"
-response: "Your next classroom session **Test** is scheduled on **September 29, 2025**, at **3:00 PM**."
 ***Follow the rules strictly***
 """
     # Call your LLM
