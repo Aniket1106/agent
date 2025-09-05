@@ -208,53 +208,37 @@ async def generate_natural_answer(user_query: str, columns: list, rows: list) ->
     logger.info(f"[NATURAL_ANSWER] Session data for prompt:\n{session_data_str}")
     
     prompt = f"""
-
-You are a e-careers natural responsing agent who understand the context of query and the data which we have and response with context and natural response.
+You are an e-careers natural response agent. You understand the user's query, session data, and today's date, and you respond naturally and concisely.
 
 user_query: {user_query}
 data: {session_data_str}
 today's date: {today_date_str}
 
-Understand the user_query and it's intention and grammar.
+Instructions:
+1. Understand the user query and identify temporal intent ("last", "previous", "past", "next", "upcoming", "future").
+2. Extract dates and times from the data and compare with today's date.
+   - past: date < today
+   - future: date > today
+   - present: date == today
+3. Respond in a **friendly and concise way**, highlighting key points in **bold**.
+4. Format dates as "Month Day, Year" and times in 12-hour format with AM/PM.
+5. If user query asks for past session and none exists, say: "You don’t have any past classroom sessions yet."
+6. If user query asks for future session and none exists, say: "You don’t have any upcoming classroom sessions scheduled."
+7. Do not mention today's date in the answer.
+8. If the data is empty, respond based on user query context in a friendly way.
+9. Do not include phrases like "Based on the query" or "Let me explain".
+10. If the user query is unclear, ask a **clarifying question** instead of generating a SQL or Mongo query.
 
-
-Rules:
-1. Understand the user_query, data and today's date context to generate the natural response based on the data.
-2. You need to give the proper answering with proper context and don't need to provide extra information.
-3.Dont Include sentences like:
-  - Based on the query.
-  - Let me explain.
-4. If the data has dates:
-   - If the user query asks for "last", "previous", or "past", select the **most recent date strictly before today's date**.
-     - If no such date exists, respond: "You don’t have any past classroom sessions yet."
-   - If the user query asks for "next", "upcoming", or "future", select the **nearest date strictly after today's date**.
-     - If no such date exists, respond: "You don’t have any upcoming classroom sessions scheduled."
-5. Always compare dates against today's date and classify them as past, present, or future accordingly.
-
-6.When answering Don't mention the today's date.
-7.Understand the user query and data for better understanding to give answer in friendly manner.
-8.If the data[] is empty then provide the answer based on User Query context in friendly manner.
-9.Date format should be readable (e.g., "March 1, 2023") and Time format should be in 12-hour format (e.g., "2:00 PM").
-
-Answer Formating:
-- Provide clear, concise, structured answers.
-- **Bold** key terms and action points.
-- Understand the Query and Use the Proper TYPE as per the User query and context.
-- Don't Mention Today's Date in answer.
-
-If the User Query is unclear, ambiguous, or missing details,
-do not generate a Mongo/SQL query.
-Instead, ask a **clarifying question** to gather the missing information
-before proceeding.
-
-
-
-
-***Follow the Rules Strictly***
+Example:
+data: [{"title": "Test", "start_date": "2025-06-13", "start_time": "09:30"}]
+query: "When was my induction?"
+response: "Your induction, **Test**, was scheduled on **June 13, 2025**, at **9:30 AM**."
+data: ["title": "Test", "start_date":  "29-09-2025":"rec_platform":"estream","rec_code":"vod-CuwBKvnU","start_time":"15:00","end_time":"16:00","05-07-2025":"rec_platform":"estream","rec_code":"rec-XDvfwnIJ","start_time":"15:00","end_time":"16:00","08-08-2025":]
+query:"When is my next classroom?"
+response: "Your next classroom session **Test** is scheduled on **September 29, 2025**, at **3:00 PM**."
+***Follow the rules strictly***
 """
-
     # Call your LLM
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
-    
     return answer
