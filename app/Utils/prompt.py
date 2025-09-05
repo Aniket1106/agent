@@ -120,7 +120,9 @@ def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, sch
 - Booleans must be lowercase true/false, null must be lowercase null.
 - "query" must always be a **list (for aggregate)** or **dict (for find)**.
 - Never wrap the query in a string. Example: ✅ "query": [ {{ "$match": {{ "id_student_course": 7496 }} }} ]
+- Use JavaScript/Compass syntax, e.g., $exists: true, not $exists: True.
 - Do NOT return a bare list/dict — always wrap inside the JSON object below:
+
 
 {{
   "source": "<MONGO_QUERY | SQL_REQUIRED>",
@@ -155,7 +157,7 @@ TYPE 4- Exam Details - MONGO_QUERY
 TYPE 5- Induction - SQL_REQUIRED
 TYPE 6- Training session - SQL_REQUIRED
 Don't Get Confuse For query Logic between Class/Classroom and Coaching session.
-   
+
 
 
 Understand the Query and Use the Proper TYPE as per the User query and context.  
@@ -280,9 +282,13 @@ From actions[]:
 - Fetch all id_action where "type" = "training or learning_resources" and status not in ["pending","deleted"].
 - Fetch all course_code where "type = elearning or classroom" and status not in ["pending","deleted"].
 - Always include cohort_code.
+
 - Always wrap multiple type/status conditions inside a single $match with an $or. If actions is an array, also use $elemMatch so type and status are evaluated on the same element.
 Generate Mongo Query with this logic and don't extract any other irrelevant information..
 - Ignore the next/past/upcoming as we will extract all the id_action and course_code.
+-$match with $or ensures:
+  - Set 1: type is training or learning_resources AND status is not pending/deleted.
+  - Set 2: type is elearning or classroom AND status is not pending/deleted.
 -Example For Mongo Query Related to Coaching session:
 '$match':  'id_student_course': <id_student_course> ,
 '$unwind': '$actions'

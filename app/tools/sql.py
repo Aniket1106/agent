@@ -104,9 +104,6 @@ Identifiers:
 
 Use the Mapped SQL columns and Extracted ID values to generate the SQL queries.
 
-
-Rules for Classroom Queries or Training Queries:
-
 Rules for Classroom Queries or Training Queries:
 
 1. Always filter using `training_id` with the Extracted ID values.
@@ -116,7 +113,7 @@ Rules for Classroom Queries or Training Queries:
 4. User query related to the classroom regarding date should use training_datetime to generate the sql query.
 5. Always fetch 'product_name' also.
 6. Don't Use the `LIMIT` clause in the SQL queries.
-7. Don't Use Date Filters like CURRENT_DATE unless explicitly required.
+7. Don't Use Date Filters like **CURRENT_DATE** unless explicitly required.
 
 
 
