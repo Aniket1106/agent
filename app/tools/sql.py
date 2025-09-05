@@ -193,6 +193,77 @@ async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
             return sql
 
 
+from datetime import datetime, timedelta
+import logging
+from langchain_core.messages import HumanMessage
+
+logger = logging.getLogger(__name__)
+
+# -------------------------------
+# Data Cleaning Helpers
+# -------------------------------
+
+def parse_date_flexible(date_str: str) -> datetime | None:
+    """
+    Parse a date string in either DD-MM-YYYY or YYYY-MM-DD format.
+    Returns a datetime object or None if parsing fails.
+    """
+    formats = ["%d-%m-%Y", "%Y-%m-%d"]
+    for fmt in formats:
+        try:
+            return datetime.strptime(date_str, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def parse_time_to_timedelta(time_str: str) -> timedelta | None:
+    """
+    Parse HH:MM (24h) string into a timedelta object.
+    """
+    if not time_str:
+        return None
+    try:
+        t = datetime.strptime(time_str, "%H:%M")
+        return timedelta(hours=t.hour, minutes=t.minute)
+    except ValueError:
+        return None
+
+
+def clean_session_data(raw_data: dict) -> tuple:
+    """
+    Convert raw dict with date keys into (columns, rows).
+    Normalizes:
+      - date → datetime
+      - start_time, end_time → timedelta
+    """
+    columns = ["date", "rec_platform", "rec_code", "start_time", "end_time"]
+    rows = []
+
+    for date_str, details in raw_data.items():
+        date_obj = parse_date_flexible(date_str)
+        if not date_obj:
+            continue  # skip invalid dates
+
+        start_td = parse_time_to_timedelta(details.get("start_time", ""))
+        end_td = parse_time_to_timedelta(details.get("end_time", ""))
+
+        row = [
+            date_obj,
+            details.get("rec_platform", ""),
+            details.get("rec_code", ""),
+            start_td,
+            end_td,
+        ]
+        rows.append(row)
+
+    rows.sort(key=lambda r: r[0])  # sort by date
+    return columns, rows
+
+# -------------------------------
+# LLM Natural Answer Generator
+# -------------------------------
+
 async def generate_natural_answer(user_query: str, columns: list, rows: list) -> str:
     """
     Generate a natural answer for the user's query about classroom or coaching sessions.
@@ -241,7 +312,7 @@ Instructions:
 
 ***Follow the rules strictly***
 """
-    # Call your LLM
+    # Call your LLM (replace llm_sql with your LLM instance)
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
     return answer
