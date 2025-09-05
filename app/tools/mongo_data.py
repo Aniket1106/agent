@@ -97,6 +97,27 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
     source = json_output.get("source", "")
     query_type = json_output.get("query_type", "")
     query_str = json_output.get("query", [])
+
+    # 🔧 Normalize query_str globally
+    if isinstance(query_str, str):
+        try:
+            query_str = json.loads(query_str)
+            logger.info("[MONGO] Query parsed from string using json.loads")
+        except Exception:
+            try:
+                query_str = ast.literal_eval(query_str)
+                logger.info("[MONGO] Query parsed from string using ast.literal_eval")
+            except Exception as e:
+                logger.error(f"[MONGO] Could not parse query string: {e}")
+                raise HTTPException(status_code=500, detail="Query is not valid JSON or list")
+
+    if isinstance(query_str, dict):  # Wrap dict in list for aggregate
+        query_str = [query_str]
+
+    if not isinstance(query_str, (list, dict)):
+        logger.error(f"[MONGO] Invalid query format: {type(query_str)}")
+        raise HTTPException(status_code=500, detail="Query must be a list or dict")
+
     logger.info(f"[MONGO] source: {source}, query_type: {query_type}")
     logger.info(f"[MONGO] query: {query_str}")
 
@@ -166,7 +187,7 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
         return json_output
 
     # -----------------------------
-    # 2. Handle SQL_REQUIRED (without validator)
+    # 2. Handle SQL_REQUIRED
     # -----------------------------
     elif source == "SQL_REQUIRED":
         id_key = json_output.get("id_key", [])
@@ -178,9 +199,6 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
 
         try:
             if query_str and query_type == "aggregate":
-                if isinstance(query_str, dict):
-                    query_str = [query_str]
-                    logger.info(f"[MONGO] type : {type(query_str)}")
                 cursor = collection.aggregate(query_str)
                 results = await cursor.to_list(length=250)
             elif query_str and query_type == "find":

@@ -114,9 +114,11 @@ def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, sch
 2. You are tasked with generating a MongoDB aggregation pipeline based on the user query and context.
 3. Follow these steps to create the pipeline:
    1. Make sure it is valid for the Mongo shell (JavaScript-based).
-      - Use lowercase `true` / `false` instead of Python’s `True` / `False`.
+      - Use lowercase `true` / `false`.
       - use single quotes for all keys and string values.
-
+      - Generated Aggregation pipeline should be always in list format.
+      - "query_type": (string, e.g., "aggregate" or "find")
+      - "query": (list for aggregate pipeline OR dict for find)
 
     
 You are an intelligent query routing and answer generation agent.
