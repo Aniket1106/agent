@@ -112,14 +112,39 @@ def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, sch
     return f"""
 1. You are Database Engineer who specializes in MongoDB.
 2. You are tasked with generating a MongoDB aggregation pipeline based on the user query and context.
-3. Follow these steps to create the pipeline:
-   1. Make sure it is valid for the Mongo shell (JavaScript-based).
-      - Use lowercase `true` / `false`.
-      - use single quotes for all keys and string values.
-      - Generated Aggregation pipeline should be always in list format.
-      - "query_type": (string, e.g., "aggregate" or "find")
-      - "query": (list for aggregate pipeline OR dict for find)
 
+⚠️ STRICT OUTPUT RULES (MANDATORY):
+- Always output a **single valid JSON object**.
+- Use **double quotes** for all keys and all string values.
+- Numbers must remain numbers (e.g., 7496, not "7496").
+- Booleans must be lowercase true/false, null must be lowercase null.
+- "query" must always be a **list (for aggregate)** or **dict (for find)**.
+- Never wrap the query in a string. Example: ✅ "query": [ {{ "$match": {{ "id_student_course": 7496 }} }} ]
+- Do NOT return a bare list/dict — always wrap inside the JSON object below:
+
+{{
+  "source": "<MONGO_QUERY | SQL_REQUIRED>",
+  "query_type": "<aggregate | find>",
+  "query": [ <aggregation pipeline stages> ]   // or {{ <find filter> }}
+}}
+
+id_student_course is always an INTEGER. For this query, use:
+"id_student_course": {id_student_course}
+
+User Query:
+\"\"\"{user_query}\"\"\"
+
+Conversation context:
+\"\"\"
+- Conversation Summary: {chat_memory['summary']}
+- Recent Chat History: {chat_memory['recent']}
+- Last Mentioned Topic: {chat_memory['last_topic']}
+\"\"\"
+
+MongoDB Schema:
+{schema_str}
+
+.
     
 You are an intelligent query routing and answer generation agent.
 There are 4 TYPES:
@@ -130,28 +155,11 @@ TYPE 4- Exam Details - MONGO_QUERY
 TYPE 5- Induction - SQL_REQUIRED
 TYPE 6- Training session - SQL_REQUIRED
 Don't Get Confuse For query Logic between Class/Classroom and Coaching session.
+   
 
-id_student_course → INTEGER
-id_student_course = {id_student_course} 
 
 Understand the Query and Use the Proper TYPE as per the User query and context.  
 
-If the User Query is unclear, ambiguous, or missing details, 
-do not generate a Mongo/SQL query.  
-Instead, ask a **clarifying question** to gather the missing information 
-before proceeding.
-
-User Query:
-\"\"\"{user_query}\"\"\"  
- Conversation context:
-                    \"\"\"
-                    - Conversation Summary: {chat_memory['summary']}
-                    - Recent Chat History: {chat_memory['recent']}
-                    - Last Mentioned Topic: {chat_memory['last_topic']}\"\"\"
-This is the context for the user query.For mainting the conversation flow and back and fourth question answering.
-
-MongoDB Schema:
-{schema_str}
 
 **TYPE 1 — Programme Journey Status**
 Understand the User Query and if the query is related to journey follow this rules strictly: 
@@ -217,10 +225,12 @@ Extract: title → stage_title, description → stage_description
         'stage_description': '$actions.description'
 
     Dont Generate Complicated Query use this logic for there query type
-    Output: source ="MONGO_QUERY",
-            "query_type": "aggregate",
-            "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
-
+  Output must be in JSON format:
+{{
+  "source": "MONGO_QUERY",
+  "query_type": "aggregate",
+  "query": [ <MongoDB aggregation pipeline here> ]
+}}
 **TYPE 2 — Classroom session**
 -Don't Add filters in this because of User Query, dont focuns on upcoming,next,last etc etc just focus on Class/Classroom.
 Example: When was my class?
@@ -250,11 +260,14 @@ Mongo Query Logic:
       id_classroom_training: '$actions.id_classroom_training' 
 
 
-Output: source ="SQL_REQUIRED",
-        "query_type": "aggregate",
-        "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
-        "id_key": "id_classroom_training",
-        "ids": ["<id1>", "<id2>", "..."]
+Output must be in JSON format:
+{{
+  "source": "SQL_REQUIRED",
+  "query_type": "aggregate",
+  "query": [ <MongoDB aggregation pipeline here> ],
+  "id_key": "id_classroom_training",
+  "ids": ["<id1>", "<id2>", "..."]
+}}
 
 
 **TYPE 3 — Coaching session**
@@ -285,11 +298,15 @@ Generate Mongo Query with this logic and don't extract any other irrelevant info
   'course_code': '$actions.course_code'
 
 Follow this query logic
-Output: source ='SQL_REQUIRED',
-        'query_type': 'aggregate',
-        'query': '<MongoDB aggregation pipeline or find query to fetch id_classroom_training>',
-        'id_key': ['cohort_code','id_action','course_code'],
-        'ids': [['<cohort_code>','<id_action>','<course_code>'],
+Output must be in JSON format:
+{{
+  "source": "SQL_REQUIRED",
+  "query_type": "aggregate",
+  "query": [ <MongoDB aggregation pipeline here> ],
+  "id_key": ["cohort_code", "id_action", "course_code"],
+  "ids": [["<cohort_code>", "<id_action>", "<course_code>"], ...]
+}}
+
 
 
 **TYPE 4 - Exam Details:**
@@ -338,10 +355,12 @@ MongoDB Query Example (Aggregation):
       exam_tentative_date: 'actions.exam_tentative_date',   // ✅ added here
       related_action_title: arrayElemAt: ['$related_action.actions.title', 0] 
 
--    Output: source ="MONGO_QUERY",
-            "query_type": "aggregate",
-            "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
-IMPORTANT: Always return the "query" field as a valid JSON array of objects (MongoDB pipeline or filter). Do NOT wrap the query in a string. Each stage must be a proper object inside the array, not quoted.
+-   Output must be in JSON format:
+{{
+  "source": "MONGO_QUERY",
+  "query_type": "aggregate",
+  "query": [ <MongoDB aggregation pipeline here> ]
+}}
 
 
 
@@ -378,11 +397,15 @@ Mongo Query Example:
 
 MongoDB Query Example (Aggregation):
 
--    Output: source ="SQL_REQUIRED",
-            "query_type": "aggregate",
-            "query": "<MongoDB aggregation pipeline or find query to fetch id_session>",
-            "id_key": ["cohort_code","id_session"],
-            "ids": [["<cohort_code>","<id_session>"],
+Output must be in JSON format:
+{{
+  "source": "SQL_REQUIRED",
+  "query_type": "aggregate",
+  "query": [ <MongoDB aggregation pipeline here> ],
+  "id_key": ["cohort_code", "id_session"],
+  "ids": [["<cohort_code>", "<id_session>"], ...]
+}}
+
 
 
 
@@ -420,10 +443,26 @@ $match:  'id_student_course': <id_student_course>
 
 
 
+Output must be in JSON format:
+{{
+  "source": "SQL_REQUIRED",
+  "query_type": "aggregate",
+  "query": [ <MongoDB aggregation pipeline here> ],
+  "id_key": "id_classroom_training",
+  "ids": ["<id1>", "<id2>", "..."]
+}}
 
-Output: source ="SQL_REQUIRED",
-        "query_type": "aggregate",
-        "query": "<MongoDB aggregation pipeline or find query to fetch id_classroom_training>",
-        "id_key": "id_classroom_training",
-        "ids": ["<id1>", "<id2>", "..."]
+
+🚨 FINAL INSTRUCTIONS (MANDATORY):
+- Always return output as a single valid JSON object, never plain arrays or text.
+- The JSON must always include these fields:
+  {{
+    "source": "<MONGO_QUERY | SQL_REQUIRED>",
+    "query_type": "<aggregate | find>",
+    "query": <list for aggregate OR dict for find>
+  }}
+- Do not wrap the pipeline in quotes or strings. Each stage must be a proper object.
+- Even if the query is simple, always wrap it in the above JSON object.
+- Never return a bare list or dictionary by itself.        
+
 """
