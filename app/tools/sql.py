@@ -138,7 +138,10 @@ where cohort_code = 'your_cohort_code'
   and start_date <= CURRENT_DATE
 
 Rules for Induction Queries:
-
+example: When is my Induction? 
+         -In this query context is for current data and future data.
+         When was my induction?
+         -In this the query context is for past data.
 1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
 2. Use date and CURRENT_DATE filter properly based on the user query.
 3. Always include `(cohort_code = (<values>))` AND `(id_session IN (<values>))`
@@ -189,17 +192,13 @@ async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
             return sql
         
 
-    
-
-
-
 async def generate_natural_answer(user_query: str, columns: list, rows: list) -> str:
     """
     Generate a natural answer for the user's query about classroom or coaching sessions.
     Instead of parsing JSON, inject the raw SQL result directly into the LLM prompt.
     """
     today_date_str = datetime.now().strftime("%d-%m-%Y")
-
+    logger.info(f"rows: {rows}")
     # Convert rows into a readable table-like string for the prompt
     row_strs = []
     for row in rows:
