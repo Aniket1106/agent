@@ -59,7 +59,7 @@ Last Mentioned Topic:
 {chat_last_topic}
 
 Decide whether the user query should go to:
-- sql_tool: For factual student data (attendance, course progress, schedules, start/end dates, Journey , session)
+- sql_tool: For factual student data (attendance, course progress, schedules, start/last dates, Journey , Session, Training, Class/Classroom)
 - rag: For general guidance, FAQs, conceptual questions, greetings, or any non-personalized content
 - rag: If the query is ambiguous or you are unsure for cross questioning.
 

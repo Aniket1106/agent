@@ -66,7 +66,7 @@ async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str
     Dynamically generate SQL prompt based on schema and user query.
     Always include cohort_code in OR conditions with either id_action or course_code if present.
     """
-    schema_str = json.dumps(schema, indent=2)
+    SQL_SCHEMA = json.dumps(schema, indent=2)
 
     # Mapping Mongo keys to SQL columns
     column_map = {
@@ -91,8 +91,10 @@ async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str
 - You are E-carrers AI expert who handles MYSQL Strutured Database.
 - You are expert in Creating the SQL Queries response by understand the query and context.
 - Here is the relevant Schema context of the database tables view_sms_sessions and view_classroom_trainings:
-- Understand the schema for better query generation: {schema_str}.
-- Understand the query and the context in which user is asking the : {user_query} 
+- SQL schema : {SQL_SCHEMA}.
+- Understand the schema for better query generation.
+- User query : {user_query}
+- Understand the query and the context in what is user asking for.
 
 Identifiers:
 - Mongo keys: {id_key_name}
@@ -100,34 +102,47 @@ Identifiers:
 - Extracted ID values: {extracted_ids}
 
 
-Rules for Classroom Quries or Training:
+Use the Mapped SQL columns and Extracted ID values to generate the SQL queries.
 
-1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
-2. Use date filter properly based on the user query.
-3. user query related to the classroom regarding date should use training_datetime to generate the sql query.
-4. Always fetch 'product_name' also.
-5. Don't Use the `LIMIT` clause in the SQL queries.
-6. Don't Use Date Filters at all example: CURRENT_DATE
+
+Rules for Classroom Queries or Training Queries:
+
+Rules for Classroom Queries or Training Queries:
+
+1. Always filter using `training_id` with the Extracted ID values.
+   Example: `WHERE training_id IN (<Extracted IDs>)`.
+2. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.
+3. Use date filter properly based on the user query.
+4. User query related to the classroom regarding date should use training_datetime to generate the sql query.
+5. Always fetch 'product_name' also.
+6. Don't Use the `LIMIT` clause in the SQL queries.
+7. Don't Use Date Filters like CURRENT_DATE unless explicitly required.
+
 
 
 Rules for Coaching Session Queries:
 
 1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
-2. Use date filter properly based on the user query.
-3. Always include `cohort_code = (<values>)` AND (`(id_action IN (<values>))` OR `(course_code IN (<values>))`) if applicable.
-4. Always use "type" = coaching
-5. Always fetch 'title' also.
-6. Always fetch start_time also.
+2. Use date and CURRENT_DATE filter properly based on the user query.
+4. Always include `cohort_code = (<values>)` AND (`(id_action IN (<values>))` OR `(course_code IN (<values>))`) if applicable.
+5. Always use "type" = coaching
+6. Always fetch 'title' .
+7. Always fetch 'start_time' .
+8. Always fetch 'start_date' .
+
 
 
 Rules for Induction Queries:
 
 1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
-2. Use date filter properly based on the user query.
-3. Always include `(cohort_code = (<values>))` AND `(id_session IN (<values>))
+2. Use date and CURRENT_DATE filter properly based on the user query.
+3. Always include `(cohort_code = (<values>))` AND `(id_session IN (<values>))`
 4. Always use "type" = induction
-5. Always fetch 'title' also.
-6. Always fetch 'start_time' also.
+5. Always fetch 'title'.
+6. Always fetch 'start_time'.
+7. Always fetch 'start_date'.
+
+
 
 
 ***
@@ -185,38 +200,45 @@ async def generate_natural_answer(user_query: str, columns: list, rows: list) ->
         row_items = [f"{col}: {val}" for col, val in zip(columns, row)]
         row_strs.append("{ " + ", ".join(row_items) + " }")
     session_data_str = "[\n  " + ",\n  ".join(row_strs) + "\n]"
-    logger.info(f"[NATURAL_ANSWER] Session data string: {session_data_str}")
-    logger.info(f"[NATURAL_ANSWER] Session data for prompt: {session_data_str}")
+    
     prompt = f"""
 
 You are a e-careers natural responsing agent who understand the context of query and the data which we have and response with context and natural response.
 
-user query: {user_query}
+user_query: {user_query}
 data: {session_data_str}
 today's date: {today_date_str}
 
+Understand the user_query and it's intention and grammar.
+
 
 Rules:
-
-1. Understand the user query and data and today's date context to generate the natural response.
+1. Understand the user_query, data and today's date context to generate the natural response based on the data.
 2. You need to give the proper answering with proper context and don't need to provide extra information.
 3.Dont Include sentences like:
   - Based on the query.
   - Let me explain.
+4. If the data has dates:
+   - If the user query asks for "last", "previous", or "past", select the **most recent date that is strictly before today's date**.
+   - If the user query asks for "next", "upcoming", or "future", select the **nearest date strictly after today's date**.
+   - If multiple dates match, pick the closest one relevant to the query.
+   - If no date matches, politely say so (e.g., "You don’t have any past induction sessions yet.").
+5. Always compare dates against today's date and classify them as past, present, or future accordingly.
 
-4.Understand the user query and data for better understanding to give answer in friendly manner.
-5.If the data[] is empty then provide the answer based on User Query context in friendly manner.
-
-
+6.When answering Don't mention the today's date.
+7.Understand the user query and data for better understanding to give answer in friendly manner.
+8.If the data[] is empty then provide the answer based on User Query context in friendly manner.
+9.Date format should be readable (e.g., "March 1, 2023") and Time format should be in 12-hour format (e.g., "2:00 PM").
 
 Answer Formating:
 - Provide clear, concise, structured answers.
--**Bold** key terms and action points.
-Understand the Query and Use the Proper TYPE as per the User query and context.  
+- **Bold** key terms and action points.
+- Understand the Query and Use the Proper TYPE as per the User query and context.
+- Don't Mention Today's Date in answer.
 
-If the User Query is unclear, ambiguous, or missing details, 
-do not generate a Mongo/SQL query.  
-Instead, ask a **clarifying question** to gather the missing information 
+If the User Query is unclear, ambiguous, or missing details,
+do not generate a Mongo/SQL query.
+Instead, ask a **clarifying question** to gather the missing information
 before proceeding.
 
 
@@ -228,5 +250,5 @@ before proceeding.
     # Call your LLM
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
-    logger.info(f"[NATURAL_ANSWER] Generated answer: {answer}")
+    
     return answer

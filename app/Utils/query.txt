@@ -1,0 +1,23 @@
+
+[ 
+  Match: id_student_course = <id_student_course>,
+  Unwind: actions,
+  Match: actions.type = 'exam',
+  Match: actions.status not in ['completed', 'skipped'],
+  Sort: actions.date_added ascending,
+  Limit: 1,
+  Lookup:
+      from: student_programme_journey
+      let: relId = actions.related_action_id, courseId = id_student_course
+      pipeline:
+         Match: expr eq(id_student_course, courseId)
+         Unwind: actions
+         Match: expr eq(actions.id_action, relId)
+         Project: actions.title
+      as: related_action,
+   project: 
+      _id: 0,
+      exam_title: 'actions.title',
+      exam_status: 'actions.status',
+      exam_tentative_date: 'actions.exam_tentative_date',   // ✅ added here
+      related_action_title: arrayElemAt: ['$related_action.actions.title', 0] 
