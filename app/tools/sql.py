@@ -108,12 +108,13 @@ Rules for Classroom Queries or Training Queries:
 
 1. Always filter using `training_id` with the Extracted ID values.
    Example: `WHERE training_id IN (<Extracted IDs>)`.
-2. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.
-3. Use date filter properly based on the user query.
-4. User query related to the classroom regarding date should use training_datetime to generate the sql query.
-5. Always fetch 'product_name' also.
-6. Don't Use the `LIMIT` clause in the SQL queries.
-7. Don't Use Date Filters like **CURRENT_DATE** unless explicitly required.
+2. Don't Use Current_Date filter at all in this!.   
+3. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.
+4. Use date filter properly based on the user query.
+5. User query related to the classroom regarding date should use training_datetime to generate the sql query.
+6. Always fetch 'product_name' also.
+7. Don't Use the `LIMIT` clause in the SQL queries.
+ 
 
 
 
@@ -127,7 +128,14 @@ Rules for Coaching Session Queries:
 7. Always fetch 'start_time' .
 8. Always fetch 'start_date' .
 
-
+example:-
+user_query:-When was my Coaching Session?
+sql query:- select start_date, start_time, title
+from view_classroom_trainings
+where cohort_code = 'your_cohort_code'
+  and (id_action IN ('your_id_action') OR course_code IN ('your_course_code'))
+  and type = 'coaching';
+  and start_date <= CURRENT_DATE
 
 Rules for Induction Queries:
 
@@ -138,6 +146,7 @@ Rules for Induction Queries:
 5. Always fetch 'title'.
 6. Always fetch 'start_time'.
 7. Always fetch 'start_date'.
+8. Use Current_Date filter
 
 
 
@@ -197,6 +206,7 @@ async def generate_natural_answer(user_query: str, columns: list, rows: list) ->
         row_items = [f"{col}: {val}" for col, val in zip(columns, row)]
         row_strs.append("{ " + ", ".join(row_items) + " }")
     session_data_str = "[\n  " + ",\n  ".join(row_strs) + "\n]"
+    logger.info(f"[NATURAL_ANSWER] Session data for prompt:\n{session_data_str}")
     
     prompt = f"""
 
@@ -216,10 +226,10 @@ Rules:
   - Based on the query.
   - Let me explain.
 4. If the data has dates:
-   - If the user query asks for "last", "previous", or "past", select the **most recent date that is strictly before today's date**.
+   - If the user query asks for "last", "previous", or "past", select the **most recent date strictly before today's date**.
+     - If no such date exists, respond: "You don’t have any past classroom sessions yet."
    - If the user query asks for "next", "upcoming", or "future", select the **nearest date strictly after today's date**.
-   - If multiple dates match, pick the closest one relevant to the query.
-   - If no date matches, politely say so (e.g., "You don’t have any past induction sessions yet.").
+     - If no such date exists, respond: "You don’t have any upcoming classroom sessions scheduled."
 5. Always compare dates against today's date and classify them as past, present, or future accordingly.
 
 6.When answering Don't mention the today's date.
