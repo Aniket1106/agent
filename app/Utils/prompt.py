@@ -171,53 +171,41 @@ Understand the Query and Use the Proper TYPE as per the User query and context.
 Understand the User Query and if the query is related to journey follow this rules strictly: 
 Examples: 
 - Current stage: "Where am I in my journey?"  
-- Next stage: "What comes next in my journey?,What is next in my Journey?"  
 - Previous stage: "What was before my current stage?,What was Previously on my journey?"
 Rules:
 1. Always match student by `id_student_course`.
 2. Identify the type of journey query:
  - For **Current stage** → fetch where `id_action == current_action`.
-   '$match': 'id_student_course': <id_student_course>
-   '$unwind': '$actions'
-   '$match': 
-    '$expr':  '$eq': ['$actions.id_action', <current_action>] 
-   '$project':
-    '_id': 0,
-    'stage_title': '$actions.title',
-    'stage_description': '$actions.description'
-   Extract: title → stage_title, description → stage_description.
-- For **Next stage** → fetch where `id_action == current_action` and from this action we use `next_action`:
-
-   '$match': 'id_student_course': <id_student_course>
-
-   '$unwind': '$actions'
-
-  '$match': 
-    '$expr':  '$eq': ['$actions.id_action', <current_action>] 
-
-   '$lookup':
-      'from': 'student_programme_journey'
-      'let': 'next_action_id': '$actions.next_action'
-      'pipeline':
-         '$match': id_student_course: <id_student_course>
-         '$unwind': '$actions'
-
-         '$match': '$expr': '$eq': ['$actions.id_action', '$$next_action_id']
-
-         '$project':
-            '_id': 0
-            'stage_title': '$actions.title'
-            'stage_description': '$actions.description'
-            $limit: 1
-as: 'next_stage'
-$unwind: '$next_stage'
-$replaceRoot: 'newRoot': '$next_stage'
+$match: 'id_student_course': <id_student_course>
 $project:
-'stage_title': 1
-'stage_description': 1
-'_id': 0
+   actions: 1,
+   current_stage:
+      $arrayElemAt: [
+        $filter:
+           input: "$actions"
+           as: "action"
+           cond: $eq: ["$$action.id_action", "$current_action"]
+        ,0
+      ]
 
-Extract: title → stage_title, description → stage_description
+$project:
+   current_stage_title: "$current_stage.title"
+   current_stage_description: "$current_stage.description"
+   next_stage:
+      $arrayElemAt: [
+        $filter:
+           input: "$actions"
+           as: "action"
+           cond: $eq: ["$$action.id_action", "$current_stage.next_action"]
+        ,0
+      ]
+
+$project:
+   _id: 0
+   current_stage_title: 1
+   current_stage_description: 1
+   next_stage_title: "$next_stage.title"
+   next_stage_description: "$next_stage.description"
 
 - For **Previous stage** → fetch where current_action = next_action`.
     Extract title → stage_title, description → stage_description.

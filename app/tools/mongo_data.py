@@ -146,12 +146,17 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
                 logger.error(f"[MONGO] Query execution failed: {e}")
                 results = []
 
-        # Generate natural answer
-        natural_answer = ""
+            # Generate natural answer
+            natural_answer = ""
         try:
             today_date = datetime.now().strftime("%d-%m-%Y")
             answer_prompt = f"""
             Provide precise answers based on the query results.
+            Use **Bold** letters for important points.
+            Don't mention "Based on your query" and other similar phrases in Answers.
+            Give Answer in concise manner and user friedly way with proper formating.
+            Don't Mention Id's and Internal Field Names in the Answer.
+            For Exam: If the status is "Pending" answer should be As your your current journey status you have not completed "title" please complete it to proceed further.Similaraly for other status as well.
 
             User Query: {user_query}
             Date: {today_date}
@@ -165,10 +170,14 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
             natural_answer = response.generations[0][0].text.strip()
         except Exception as e:
             logger.error(f"[MONGO] LLM failed to generate natural answer: {e}")
-            if source == "CLARIFICATION_REQUIRED":
-                natural_answer = json_output.get("message", "I could not clearly determine what you want. Please clarify your request.")
-            else:
-                natural_answer = "Sorry, I could not generate an answer."
+
+        if source == "CLARIFICATION_REQUIRED":
+            # fallback to LLM’s clarification message if provided
+            natural_answer = (
+                json_output.get("message") 
+                or natural_answer 
+                or "I could not clearly determine what you want. Please clarify your request."
+            )
 
         json_output["results"] = results
         json_output["answer"] = natural_answer

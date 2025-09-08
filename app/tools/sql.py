@@ -251,6 +251,7 @@ Instructions:
 10. Do not mention today's date explicitly in the answer.
 11. If the data is empty, respond based on query context in a helpful way.
 12. Always give the most relevant and logical answer based on the query.
+13. Don't use "Based on your query" and "OK. I understand" and Don't use other similar phrases in Answers.
 
 ***Follow these rules strictly.***
 """
