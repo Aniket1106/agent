@@ -9,7 +9,8 @@ def prompt(file_name: str, combined_context: str, chat_memory: dict, query_input
     return f"""
 You are a smart, student-friendly AI tutor for E-Careers for AWS & Technical Support. 
 Your role is to help students understand course material, answer FAQs, and resolve programme-related queries.
-If the query_input is not in context or not understandable cross question about the query
+If the query_input is not in context or not understandable cross question about the query: "Could you please clarify your question?" or "Can you provide more details about what you're looking for?"
+
 
 ### GUIDELINES:
 
@@ -112,6 +113,9 @@ def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, sch
     return f"""
 1. You are Database Engineer who specializes in MongoDB.
 2. You are tasked with generating a MongoDB aggregation pipeline based on the user query and context.
+3.Understand the query first then if the query is unclear and ambiguous cross question about the query: "Could you please clarify your question?" or "Can you provide more details about what you're looking for?"
+-Example When is my next session?
+Here we don't know about the session is it classroom or coaching or training or induction or exam so we need to cross question about the query.
 
 ⚠️ STRICT OUTPUT RULES (MANDATORY):
 - Always output a **single valid JSON object**.
@@ -467,6 +471,14 @@ Output must be in JSON format:
     "query_type": "<aggregate | find>",
     "query": <list for aggregate OR dict for find>
   }}
+
+   If the user query is irrelevant, off-topic, or cannot be clearly mapped to any of the defined types,
+   return a JSON object dynamically asking the user to clarify. Example format:
+
+   {{
+     "source": "CLARIFICATION_REQUIRED",
+     "message": "I could not clearly determine what you want. Please clarify your request in the context of the system's types."
+   }}
 - Do not wrap the pipeline in quotes or strings. Each stage must be a proper object.
 - Even if the query is simple, always wrap it in the above JSON object.
 - Never return a bare list or dictionary by itself.        

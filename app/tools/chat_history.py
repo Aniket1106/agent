@@ -5,7 +5,7 @@ from langchain_core.messages import HumanMessage
 import asyncio
 
 # ----------------------------
-# Existing summarization and chunk functions
+# Summarization Functions
 # ----------------------------
 async def summarize_chunks(chunks, existing_summary=""):
     combined_summary = existing_summary
@@ -16,10 +16,9 @@ async def summarize_chunks(chunks, existing_summary=""):
         prompt_text = f"""
 Summarize the following conversation chunk into **concise bullet points** (~1-2 lines each):
 - Include only essential entities, AWS services, commands, and actions.
-- Understand the context and user intent and crux of the conversation.
+- Understand the context, user intent, and crux of the conversation.
 - Merge with the existing summary, preserving context.
 - Avoid unnecessary words, keep it minimal for LLM token efficiency.
-
 
 Chunk:
 {chunk}
@@ -41,6 +40,7 @@ Return the updated summary strictly in bullet-point format.
 
     return combined_summary
 
+
 def build_chunks(messages, chunk_size, overlap):
     chunks, i = [], 0
     while i < len(messages):
@@ -50,10 +50,12 @@ def build_chunks(messages, chunk_size, overlap):
         i += max(1, chunk_size - overlap)
     return chunks
 
+
 # ----------------------------
-# Existing build_chat_memory function
+# Conversation Memory
 # ----------------------------
-CONVERSATION_SUMMARY_THRESHOLD = 10  # number of Q&A before summarizing
+CONVERSATION_SUMMARY_INTERVAL = 10  # summarize every 10 Q&A pairs (≈20 messages)
+
 
 async def build_chat_memory(convo_id: str, chunk_size: int = 10, recent_window: int = 10, overlap: int = 2):
     cursor = message_collection.find({"convo_id": convo_id}).sort("timestamp", 1)
@@ -66,19 +68,29 @@ async def build_chat_memory(convo_id: str, chunk_size: int = 10, recent_window: 
     last_memory = await memory_collection.find_one({"convo_id": convo_id})
     summary = last_memory.get("summary", "") if last_memory else ""
     last_processed_ts = last_memory.get("last_timestamp") if last_memory else None
+    last_summary_qa = last_memory.get("last_summary_qa", 0) if last_memory else 0
 
     # Filter new messages since last summary
     new_msgs = [m for m in messages if last_processed_ts is None or m["timestamp"] > last_processed_ts]
 
-    # Count total Q&A pairs
-    total_qa = len(messages) // 2  # approx: each pair = user + assistant
+    # Count Q&A pairs (each pair = 2 messages)
+    total_qa = len(messages) // 2
 
-    # Only summarize if enough Q&A pairs
-    if total_qa >= CONVERSATION_SUMMARY_THRESHOLD and new_msgs:
-        chunks = build_chunks(new_msgs, chunk_size, overlap)
-        summary = await summarize_chunks(chunks, existing_summary=summary)
+    # Trigger summary only at multiples of 10 Q&A
+    if total_qa > 0 and total_qa % CONVERSATION_SUMMARY_INTERVAL == 0 and total_qa != last_summary_qa:
+        start_idx = last_summary_qa * 2
+        msgs_to_summarize = messages[start_idx:]
 
-    # Recent messages: keep the last 'recent_window' messages for context
+        if msgs_to_summarize:
+            chunks = build_chunks(msgs_to_summarize, chunk_size, overlap)
+            try:
+                summary = await summarize_chunks(chunks, existing_summary=summary)
+                last_summary_qa = total_qa
+                logger.info(f"✅ Summary updated at Q&A #{total_qa}")
+            except Exception as e:
+                logger.error(f"Error updating summary at Q&A #{total_qa}: {e}")
+
+    # Recent messages: keep the last 'recent_window' messages
     recent_msgs = messages[-recent_window:] if len(messages) >= recent_window else messages
     recent_dialogue = "\n".join([f" {m['role'].capitalize()}: {m['message']}" for m in recent_msgs])
 
@@ -106,7 +118,8 @@ Dialogue:
                 "summary": summary,
                 "recent": recent_dialogue,
                 "last_topic": last_topic,
-                "last_timestamp": latest_timestamp
+                "last_timestamp": latest_timestamp,
+                "last_summary_qa": last_summary_qa
             }},
             upsert=True
         )
@@ -117,7 +130,7 @@ Dialogue:
 
 
 # ----------------------------
-# NEW: Background memory update wrapper
+# Background Trigger
 # ----------------------------
 def trigger_background_memory_update(convo_id: str):
     """
@@ -127,7 +140,6 @@ def trigger_background_memory_update(convo_id: str):
     async def _update():
         try:
             await build_chat_memory(convo_id)
-            
         except Exception as e:
             logger.error(f" Background chat memory update failed: {e}")
 

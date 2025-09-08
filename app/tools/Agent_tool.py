@@ -73,6 +73,10 @@ Respond ONLY in JSON format:
     "tool_name": "<rag|sql_tool>",
     "tool_input": "<the user query or friendly greeting>"
 }}
+
+
+Additional Instructions:
+- If the user provides clarification during cross questioning, re-evaluate and choose the tool based on clarified intent.
 """
 
 
