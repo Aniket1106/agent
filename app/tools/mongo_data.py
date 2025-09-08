@@ -54,9 +54,6 @@ except Exception as e:
 # -----------------------------
 # Main Function
 # -----------------------------
-# -----------------------------
-# Main Function
-# -----------------------------
 async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> dict:
     id_student_course = id_student_course.strip()
     logger.info(f"[MONGO] Processing student ID: {id_student_course}")
@@ -92,9 +89,16 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
     # Remove any pre-generated answer from LLM
     json_output.pop("answer", None)
 
+    # -----------------------------
     # Validate JSON structure
-    if not isinstance(json_output, dict) or "source" not in json_output or "query" not in json_output:
+    # -----------------------------
+    if not isinstance(json_output, dict) or "source" not in json_output:
         logger.error("[MONGO] Invalid JSON structure")
+        raise HTTPException(status_code=500, detail="Invalid LLM response format")
+
+    # Only require 'query' for SQL_REQUIRED
+    if json_output["source"] == "SQL_REQUIRED" and "query" not in json_output:
+        logger.error("[MONGO] SQL_REQUIRED response missing 'query'")
         raise HTTPException(status_code=500, detail="Invalid LLM response format")
 
     source = json_output.get("source")
@@ -118,7 +122,7 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
     if isinstance(query_str, dict) and query_type == "aggregate":
         query_str = [query_str]
 
-    if not isinstance(query_str, (list, dict)):
+    if not isinstance(query_str, (list, dict)) and source == "SQL_REQUIRED":
         logger.error(f"[MONGO] Invalid query format: {type(query_str)}")
         raise HTTPException(status_code=500, detail="Query must be a list or dict")
 
@@ -126,24 +130,25 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
     logger.info(f"[MONGO] query: {query_str}")
 
     # -----------------------------
-    # Handle MONGO_QUERY
+    # Handle MONGO_QUERY or CLARIFICATION_REQUIRED
     # -----------------------------
-    if source == "MONGO_QUERY":
-        try:
-            if query_type == "aggregate":
-                results = await db.student_programme_journey.aggregate(query_str).to_list(length=100)
-            elif query_type == "find":
-                results = await db.student_programme_journey.find(query_str).to_list(length=100)
-            else:
-                results = []
-            logger.info(f"[MONGO] Query executed successfully, {len(results)} results found.")
-        except Exception as e:
-            logger.error(f"[MONGO] Query execution failed: {e}")
-            results = []
+    if source in ["MONGO_QUERY", "CLARIFICATION_REQUIRED"]:
+        results = []
 
-        # Optionally generate natural language answer
+        if source == "MONGO_QUERY":
+            try:
+                if query_type == "aggregate":
+                    results = await db.student_programme_journey.aggregate(query_str).to_list(length=100)
+                elif query_type == "find":
+                    results = await db.student_programme_journey.find(query_str).to_list(length=100)
+                logger.info(f"[MONGO] Query executed successfully, {len(results)} results found.")
+            except Exception as e:
+                logger.error(f"[MONGO] Query execution failed: {e}")
+                results = []
+
+        # Generate natural answer
         natural_answer = ""
-        if results:
+        try:
             today_date = datetime.now().strftime("%d-%m-%Y")
             answer_prompt = f"""
             Provide precise answers based on the query results.
@@ -151,18 +156,22 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
             User Query: {user_query}
             Date: {today_date}
             Conversation Summary: {chat_memory['summary']}
-            Results: {results}
+            Last 10 Messages: {chat_memory['recent']}
+            Last Mentioned Topic: {chat_memory['last_topic']}
+            
+            Results: {results if results else 'No results found.'}
             """
-            try:
-                response = await llm_mongo.agenerate([[HumanMessage(content=answer_prompt)]])
-                natural_answer = response.generations[0][0].text.strip()
-            except Exception as e:
-                logger.error(f"[MONGO] LLM failed to generate natural answer: {e}")
+            response = await llm_mongo.agenerate([[HumanMessage(content=answer_prompt)]])
+            natural_answer = response.generations[0][0].text.strip()
+        except Exception as e:
+            logger.error(f"[MONGO] LLM failed to generate natural answer: {e}")
+            if source == "CLARIFICATION_REQUIRED":
+                natural_answer = json_output.get("message", "I could not clearly determine what you want. Please clarify your request.")
+            else:
                 natural_answer = "Sorry, I could not generate an answer."
 
         json_output["results"] = results
         json_output["answer"] = natural_answer
-        return json_output
 
     # -----------------------------
     # Handle SQL_REQUIRED
@@ -193,4 +202,4 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
         json_output["id_key"] = id_key
         logger.info(f"[MONGO] IDs extracted: {ids}")
 
-        return json_output
+    return json_output

@@ -5,7 +5,7 @@ import MySQLdb
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI    
 from langchain_core.messages import HumanMessage
-
+from app.tools.chat_history import build_chat_memory
 import logging
 from datetime import datetime, timedelta
 
@@ -62,11 +62,12 @@ def execute_mysql_query(sql_query: str):
     conn.close()
     return columns, results
 
-async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str, id_key_name) -> str:
+async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str, id_key_name, convo_id: str) -> str:
     """
     Dynamically generate SQL prompt based on schema and user query.
     Always include cohort_code in OR conditions with either id_action or course_code if present.
     """
+    chat_memory = await build_chat_memory(convo_id)
     SQL_SCHEMA = json.dumps(schema, indent=2)
 
     # Mapping Mongo keys to SQL columns
@@ -86,88 +87,90 @@ async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str
     else:
         mysql_columns = [column_map.get(id_key_name, id_key_name)]
 
-    
     prompt = f"""
-
-- You are E-carrers AI expert who handles MYSQL Strutured Database.
-- You are expert in Creating the SQL Queries response by understand the query and context.
-- Here is the relevant Schema context of the database tables view_sms_sessions and view_classroom_trainings:
-- SQL schema : {SQL_SCHEMA}.
+- You are an E-Careers AI expert who handles MYSQL Structured Databases.
+- You are an expert in creating SQL queries by understanding the query and its context.
+- Here is the relevant schema context of the database tables view_sms_sessions and view_classroom_trainings:
+- SQL schema: {SQL_SCHEMA}
+- User query: {user_query}
 - Understand the schema for better query generation.
-- User query : {user_query}
-- Understand the query and the context in what is user asking for.
+Understand the Chat_memory for better context:For generating the sql query use the below chat memory:
+    - Last 10 Messages: {chat_memory['recent']}
+    - Last Mentioned Topic: {chat_memory['last_topic']}
 
 Identifiers:
 - Mongo keys: {id_key_name}
 - Mapped SQL columns: {mysql_columns}
 - Extracted ID values: {extracted_ids}
 
+---
 
-Use the Mapped SQL columns and Extracted ID values to generate the SQL queries.
-
-Rules for Classroom Queries or Training Queries:
-
-1. Always filter using `training_id` with the Extracted ID values.
+### Rules for Classroom Queries:
+1. Always filter using `training_id` with the Extracted ID values.  
    Example: `WHERE training_id IN (<Extracted IDs>)`.
-2. Don't Use Current_Date filter at all in this!.   
-3. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.
-4. Use date filter properly based on the user query.
-5. User query related to the classroom regarding date should use training_datetime to generate the sql query.
-6. Always fetch 'product_name' also.
-7. Don't Use the `LIMIT` clause in the SQL queries.
- 
+2. Do NOT use `CURRENT_DATE` filters in classroom queries.
+3. Do NOT use any date filters (`<`, `>`, `=`) or ordering (`ASC`, `DESC`) in classroom queries.
+4. Always fetch `product_name` and `training_datetime`.
+5. Do NOT use `LIMIT` in classroom queries.
 
+---
 
+---
 
-Rules for Coaching Session Queries:
+### Rules for Training Queries:
+1. Always filter using `training_id` with the Extracted ID values.  
+   Example: `WHERE training_id IN (<Extracted IDs>)`.
+2. Do NOT use `CURRENT_DATE` filters in training queries.
+3. Do NOT use any date filters (`<`, `>`, `=`) or ordering (`ASC`, `DESC`) in training queries.
+4. Always fetch `product_name` and `training_datetime`.
+5. Do NOT use `LIMIT` in training queries.
 
-1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
-2. Use date and CURRENT_DATE filter properly based on the user query.
-4. Always include `cohort_code = (<values>)` AND (`(id_action IN (<values>))` OR `(course_code IN (<values>))`) if applicable.
-5. Always use "type" = coaching
-6. Always fetch 'title' .
-7. Always fetch 'start_time' .
-8. Always fetch 'start_date' .
+---
 
-example:-
-user_query:-When was my Coaching Session?
-sql query:- select start_date, start_time, title
-from view_classroom_trainings
-where cohort_code = 'your_cohort_code'
-  and (id_action IN ('your_id_action') OR course_code IN ('your_course_code'))
-  and type = 'coaching';
-  and start_date <= CURRENT_DATE
+### Rules for Coaching Session Queries:
+1. Always include:  
+   `cohort_code IN (<values>) AND (id_action IN (<values>) OR course_code IN (<values>))`
+2. Always use `type = 'coaching'`.
+3. Always fetch: `title, start_time, start_date`.
+4. Apply date filter with `CURRENT_DATE` properly:
+   - For past queries → `start_date <= CURRENT_DATE`
+   - For upcoming queries → `start_date >= CURRENT_DATE`
+5. Use ordering:
+   - For next coaching → `ORDER BY start_date ASC`
+   - For last coaching → `ORDER BY start_date DESC`
 
-Rules for Induction Queries:
-example: When is my Induction? 
-         -In this query context is for current data and future data.
-         When was my induction?
-         -In this the query context is for past data.
-1. Understand the user query context and generate the proper sql queries based on extracted IDs and mapped columns.
-2. Use date and CURRENT_DATE filter properly based on the user query.
-3. Always include `(cohort_code = (<values>))` AND `(id_session IN (<values>))`
-4. Always use "type" = induction
-5. Always fetch 'title'.
-6. Always fetch 'start_time'.
-7. Always fetch 'start_date'.
-8. Use Current_Date filter
+---
 
+### Rules for Induction Queries:
+1. Always include:  
+   `cohort_code IN (<values>) AND id_session IN (<values>)`
+2. Always use `type = 'induction'`.
+3. Always fetch: `title, start_time, start_date`.
+4. Apply date filter with `CURRENT_DATE` properly:
+   - For past queries → `start_date <= CURRENT_DATE`
+   - For upcoming queries → `start_date >= CURRENT_DATE`
+5. Use ordering:
+   - For next induction → `ORDER BY start_date ASC`
+   - For last induction → `ORDER BY start_date DESC`
 
+---
 
+### General Guidelines:
+- Never hallucinate fields not present in the schema.
+- Always base the SQL query strictly on provided schema, Mongo keys, and Extracted ID values.
+- Use proper date logic depending on whether the user is asking about past or future events.
 
-***
-This is one example don't generate exact query like this.
-Example: When is my next Exam date:
+---
 
+### Example (DO NOT copy exactly, only follow logic):
+User query: *When is my next Exam date?*
+
+```sql
 SELECT start_date
-FROM X
-WHERE exam = 'x'
+FROM exam_sessions
+WHERE exam_type = 'final'
   AND start_date >= CURRENT_DATE
-ORDER BY start_date ASC
-LIMIT 1;
-***
-
-
+ORDER BY start_date ASC;
 """
 
     return prompt.strip()
@@ -192,127 +195,67 @@ async def generate_sql_query(prompt: str, max_retries: int = 3) -> str:
         if "select" in sql.lower() and "from" in sql.lower():
             return sql
 
-
-from datetime import datetime, timedelta
-import logging
-from langchain_core.messages import HumanMessage
-
-logger = logging.getLogger(__name__)
-
-# -------------------------------
-# Data Cleaning Helpers
-# -------------------------------
-
-def parse_date_flexible(date_str: str) -> datetime | None:
-    """
-    Parse a date string in either DD-MM-YYYY or YYYY-MM-DD format.
-    Returns a datetime object or None if parsing fails.
-    """
-    formats = ["%d-%m-%Y", "%Y-%m-%d"]
-    for fmt in formats:
-        try:
-            return datetime.strptime(date_str, fmt)
-        except ValueError:
-            continue
-    return None
-
-
-def parse_time_to_timedelta(time_str: str) -> timedelta | None:
-    """
-    Parse HH:MM (24h) string into a timedelta object.
-    """
-    if not time_str:
-        return None
-    try:
-        t = datetime.strptime(time_str, "%H:%M")
-        return timedelta(hours=t.hour, minutes=t.minute)
-    except ValueError:
-        return None
-
-
-def clean_session_data(raw_data: dict) -> tuple:
-    """
-    Convert raw dict with date keys into (columns, rows).
-    Normalizes:
-      - date → datetime
-      - start_time, end_time → timedelta
-    """
-    columns = ["date", "rec_platform", "rec_code", "start_time", "end_time"]
-    rows = []
-
-    for date_str, details in raw_data.items():
-        date_obj = parse_date_flexible(date_str)
-        if not date_obj:
-            continue  # skip invalid dates
-
-        start_td = parse_time_to_timedelta(details.get("start_time", ""))
-        end_td = parse_time_to_timedelta(details.get("end_time", ""))
-
-        row = [
-            date_obj,
-            details.get("rec_platform", ""),
-            details.get("rec_code", ""),
-            start_td,
-            end_td,
-        ]
-        rows.append(row)
-
-    rows.sort(key=lambda r: r[0])  # sort by date
-    return columns, rows
-
 # -------------------------------
 # LLM Natural Answer Generator
 # -------------------------------
-
 async def generate_natural_answer(user_query: str, columns: list, rows: list) -> str:
     """
     Generate a natural answer for the user's query about classroom or coaching sessions.
     Converts Python datetime/timedelta objects into readable strings for LLM consumption.
     """
+
+    # 1. Today's date for temporal reasoning
     today = datetime.now().date()
     today_date_str = today.strftime("%d-%m-%Y")
-    
-    # Convert rows into readable dicts
+
+    # 2. Convert DB rows into human-readable dictionaries
     session_data = []
     for row in rows:
         session_dict = {}
         for col, val in zip(columns, row):
-            if isinstance(val, datetime):
-                val = val.strftime("%B %d, %Y")
-            elif isinstance(val, timedelta):
+            if isinstance(val, datetime):   # full datetime
+                val = val.strftime("%B %d, %Y %I:%M %p")
+            elif isinstance(val, timedelta):  # time offset
                 val = (datetime.min + val).strftime("%I:%M %p")
+            elif hasattr(val, "strftime"):  # date object
+                val = val.strftime("%B %d, %Y")
             session_dict[col] = val
         session_data.append(session_dict)
 
-    session_data_str = str(session_data)
+    # 3. Convert sessions into JSON string for clarity
+    session_data_str = json.dumps(session_data, indent=2)
     logger.info(f"[NATURAL_ANSWER] Session data for LLM: {session_data_str}")
-    
-    prompt = f"""
-You are an e-careers natural response agent. You understand the user's query, session data, and today's date, and you respond naturally and concisely.
 
-user_query: {user_query}
-data: {session_data_str}
-today's date: {today_date_str}
+    # 4. LLM prompt with strict rules
+    prompt = f"""
+You are an e-careers natural response agent. You understand the user's query, session data, and today's date, 
+and you respond naturally and concisely.
+
+User query: {user_query}
+Session data: {session_data_str}
+Today's date: {today_date_str}
 
 Instructions:
-1. Understand the user query and identify temporal intent ("last", "previous", "past", "next", "upcoming", "future").
-2. Compare each session's date and time with today's date:
-   - past: date < today
-   - future: date > today
-   - present: date == today
-3. Include session title or product_name in every answer.
-4. If start and end time are available, include both.
-5. Respond in a **friendly and concise way**, highlighting key points in **bold**.
-6. Format dates as "Month Day, Year" and times in 12-hour format with AM/PM.
-7. If no past sessions exist, say: "You don’t have any past classroom sessions yet."
-8. If no upcoming sessions exist, say: "You don’t have any upcoming classroom sessions scheduled."
-9. Do not mention today's date in the answer.
-10. If the data is empty, respond based on user query context in a friendly way.
-11. If the user query is unclear, ask a **clarifying question** instead of generating a SQL or Mongo query.
+1. Identify temporal intent from the query (e.g. "last", "previous", "past", "next", "upcoming", "future").
+2. Use proper grammar and punctuation with Verbs, Nouns, Adjectives, Adverbs.
+3. Compare each session's date and time with today's date:
+   - Past: session_date < today
+   - Future: session_date > today
+   - Present: session_date == today (check time if available).
+4. Always include session title or product name in the answer.
+5. If start and end time are available, include both.
+6. Respond in a **friendly and concise way**, highlighting key info in **bold**.
+7. Format dates as "Month Day, Year" and times in 12-hour format with AM/PM.
+8. If no past sessions exist, say: "You don’t have any past classroom sessions yet."
+9. If no upcoming sessions exist, say: "You don’t have any upcoming classroom sessions scheduled."
+10. Do not mention today's date explicitly in the answer.
+11. If the data is empty, respond based on query context in a helpful way.
+12. Always give the most relevant and logical answer based on the query.
 
-***Follow the rules strictly***
+***Follow these rules strictly.***
 """
-    # Call your LLM (replace llm_sql with your LLM instance)
+
+    # 5. Call LLM for natural answer
     response = await llm_sql.agenerate([[HumanMessage(content=prompt)]])
     answer = response.generations[0][0].text.strip()
     return answer
