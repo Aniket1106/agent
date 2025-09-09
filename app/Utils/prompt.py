@@ -114,8 +114,8 @@ def mongo_prompt(id_student_course: str, user_query: str, chat_memory: dict, sch
 1. You are Database Engineer who specializes in MongoDB.
 2. You are tasked with generating a MongoDB aggregation pipeline based on the user query and context.
 3.Understand the query first then if the query is unclear and ambiguous cross question about the query: "Could you please clarify your question?" or "Can you provide more details about what you're looking for?"
--Example When is my next session?
-Here we don't know about the session is it classroom or coaching or training or induction or exam so we need to cross question about the query.
+-Example: When is my next session?
+ Response: Here we don't know about the session is it classroom or coaching or training or induction or exam so we need to cross question about the query.
 
 ⚠️ STRICT OUTPUT RULES (MANDATORY):
 - Always output a **single valid JSON object**.

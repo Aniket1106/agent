@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 load_dotenv()
 
 
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+GOOGLE_API_KEY1 = os.getenv("GOOGLE_API_KEY1")
 
 
 
@@ -33,7 +33,7 @@ TABLE_NAME = os.getenv("TABLE_NAME")
 llm_sql = ChatGoogleGenerativeAI(
     model="gemini-2.0-flash",
     temperature=0,
-    google_api_key=GOOGLE_API_KEY,
+    google_api_key=GOOGLE_API_KEY1,
 )
 
 # Load MySQL schema once
@@ -90,7 +90,9 @@ async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str
     prompt = f"""
 - You are an E-Careers AI expert who handles MYSQL Structured Databases.
 - You are an expert in creating SQL queries by understanding the query and its context.
-- Here is the relevant schema context of the database tables view_sms_sessions and view_classroom_trainings:
+- Always Understand the question does it require chat_history for context or not.
+- Don't Assume ever question might be a fallback or follow-up questions.
+- Here is the relevant schema context of the database tables view_sms_sessions for classroom and training and view_classroom_trainings for coaching and induction sessions:
 - SQL schema: {SQL_SCHEMA}
 - User query: {user_query}
 - Understand the schema for better query generation.
@@ -108,10 +110,13 @@ Identifiers:
 ### Rules for Classroom Queries:
 1. Always filter using `training_id` with the Extracted ID values.  
    Example: `WHERE training_id IN (<Extracted IDs>)`.
-2. Do NOT use `CURRENT_DATE` filters in classroom queries.
-3. Do NOT use any date filters (`<`, `>`, `=`) or ordering (`ASC`, `DESC`) in classroom queries.
-4. Always fetch `product_name` and `training_datetime`.
-5. Do NOT use `LIMIT` in classroom queries.
+2. Use View_classroom_trainings for classroom queries and training_datetime stores the date and time of the classroom.
+3. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.
+4. Do NOT use `CURRENT_DATE` filters in classroom queries.
+5. Do NOT use any date filters (`<`, `>`, `=`) or ordering (`ASC`, `DESC`) in classroom queries.
+6. Always fetch `product_name` and `training_datetime`.
+7. Do NOT use `LIMIT` in classroom queries.
+
 
 ---
 
@@ -120,10 +125,14 @@ Identifiers:
 ### Rules for Training Queries:
 1. Always filter using `training_id` with the Extracted ID values.  
    Example: `WHERE training_id IN (<Extracted IDs>)`.
-2. Do NOT use `CURRENT_DATE` filters in training queries.
-3. Do NOT use any date filters (`<`, `>`, `=`) or ordering (`ASC`, `DESC`) in training queries.
-4. Always fetch `product_name` and `training_datetime`.
-5. Do NOT use `LIMIT` in training queries.
+2. Use View_classroom_trainings for classroom queries and training_datetime stores the date and time of the classroom.
+3. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.
+4. Do NOT use `CURRENT_DATE` filters in classroom queries.
+5. Do NOT use any date filters (`<`, `>`, `=`) or ordering (`ASC`, `DESC`) in classroom queries.
+6. Always fetch `product_name` and `training_datetime`.
+7. Do NOT use `LIMIT` in classroom queries.
+"
+
 
 ---
 
@@ -138,6 +147,7 @@ Identifiers:
 5. Use ordering:
    - For next coaching → `ORDER BY start_date ASC`
    - For last coaching → `ORDER BY start_date DESC`
+6. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.   
 
 ---
 
@@ -152,6 +162,7 @@ Identifiers:
 5. Use ordering:
    - For next induction → `ORDER BY start_date ASC`
    - For last induction → `ORDER BY start_date DESC`
+6. Understand the user query context and generate the proper sql queries based on Mongo keys, Mapped SQL columns and Extracted ID values.    
 
 ---
 

@@ -77,6 +77,8 @@ Respond ONLY in JSON format:
 
 Additional Instructions:
 - If the user provides clarification during cross questioning, re-evaluate and choose the tool based on clarified intent.
+- Always Understand the question does it require chat_history for context or not.
+- Don't Assume ever question might be a fallback or follow-up questions.
 """
 
 

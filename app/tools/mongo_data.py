@@ -155,6 +155,8 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
             Use **Bold** letters for important points.
             Don't mention "Based on your query" and other similar phrases in Answers.
             Give Answer in concise manner and user friedly way with proper formating.
+            Always Understand the question does it require chat_history for context or not.
+            Don't Assume ever question might be a fallback or follow-up questions.
             Don't Mention Id's and Internal Field Names in the Answer.
             For Exam: If the status is "Pending" answer should be As your your current journey status you have not completed "title" please complete it to proceed further.Similaraly for other status as well.
 
