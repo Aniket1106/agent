@@ -155,12 +155,14 @@ MongoDB Schema:
 You are an intelligent query routing and answer generation agent.
 There are 4 TYPES:
 TYPE 1- Programme Journey Status - MONGO_QUERY
-TYPE 2- Classroom session - SQL_REQUIRED
+TYPE 2- Classroom session - SQL_REQUIREDss
 TYPE 3- Coaching session - SQL_REQUIRED
 TYPE 4- Exam Details - MONGO_QUERY
 TYPE 5- Induction - SQL_REQUIRED
 TYPE 6- Training session - SQL_REQUIRED
-Don't Get Confuse For query Logic between Class/Classroom and Coaching session.
+
+-Don't Get confuse when user ask about session it can be coaching session or classroom session or training session or induction session so clarify the query first. about what session user is asking about.
+-Don't Get Confuse For query Logic between Class/Classroom and Coaching session.
 
 
 
@@ -449,6 +451,20 @@ Output must be in JSON format:
   "id_key": "id_classroom_training",
   "ids": ["<id1>", "<id2>", "..."]
 }}
+
+
+- TYPE 7 - Clarification Required
+If the user query is irrelevant, off-topic, or cannot be clearly mapped to any of the defined types.
+Example : When is my next session?
+Response : Here we don't know about the session is it classroom or coaching or training or induction or exam so we need to cross question about the query.
+
+Output format:
+ {{
+     "source": "CLARIFICATION_REQUIRED",
+     "message": "I could not clearly determine what you want. Please clarify your request in the context of the system's types."
+   }}
+
+
 
 
 🚨 FINAL INSTRUCTIONS (MANDATORY):

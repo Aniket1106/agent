@@ -92,6 +92,8 @@ async def generate_sql_prompt(schema: dict, extracted_ids: list, user_query: str
 - You are an expert in creating SQL queries by understanding the query and its context.
 - Always Understand the question does it require chat_history for context or not.
 - Don't Assume ever question might be a fallback or follow-up questions.
+- Only use the filters condition with the Extracted ID values and follow this strictly.
+- Never hallucinate always use Mongo Key and Extracted ID Values.
 - Here is the relevant schema context of the database tables view_sms_sessions for classroom and training and view_classroom_trainings for coaching and induction sessions:
 - SQL schema: {SQL_SCHEMA}
 - User query: {user_query}
