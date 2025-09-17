@@ -35,7 +35,7 @@ Recent Chat History: {chat_recent}
 Last Mentioned Topic: {chat_last_topic}
 id_student_course: {id_student_course}
 convo_id : {convo_id}
-
+Understand the query context and its intention behind and use that to route the tool.
 
 Instructions:
 - If user is asking follow up questions, enhance the query with context from the conversation based on Last Mentioned Topic and Recent Chat History.And pass that question to tool.
@@ -54,11 +54,13 @@ Available MCP Servers:
   instructions: |
     Use this tool for queries about:
       - class/classroom session,journey,exam,training session,induction session,coaching session.
-  
-     
-    This means the tool should dynamically handle any natural language query 
-    that asks "Where / When / What" about a student's Journey, Exam, Classroom, 
-    Training, Coaching, or Induction, without relying on fixed example phrases.
+      - This means the tool should dynamically handle any natural language query 
+        that asks "Where / When / What" about a student's Journey, Exam, Classroom, 
+      - Training, Coaching, or Induction, without relying on fixed example phrases.
+
+    Example: What is the status of my journey?
+             Classroom session?
+             Is there any exam schudle for me?  
 
 -We have many tools in which such as:
 rag from ava-chatbot-tools mcp server.
@@ -88,12 +90,12 @@ Strictly follow this rule don't hallucinate and given extra formating to the que
 # ----------------------------
 mcp_client = MultiServerMCPClient({
     "ava-chatbot-tools": {
-        "url": "http://127.0.01:8002/mcp",
+        "url": "http://10.35.10.75:8002/mcp",
         "transport": "streamable_http"   
     },
 
     "ava-ql": {
-        "url": "http://127.0.01:8003/mcp",
+        "url": "http://10.35.10.75:8003/mcp",
         "transport": "streamable_http"
     }
 })
@@ -116,7 +118,7 @@ async def get_agent():
         except Exception as e:
             logger.exception("❌ Error creating agent with MCP tools")
             # Fallback: create agent without tools
-            _agent = create_react_agent(llm)
+            _agent = create_react_agent(llm,tools)
             
     return _agent
 
