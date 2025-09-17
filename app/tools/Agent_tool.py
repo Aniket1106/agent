@@ -26,7 +26,6 @@ class CustomState(TypedDict):
 # Router prompt template
 # ----------------------------
 
-
 ROUTER_SYSTEM_PROMPT_TEMPLATE = """
 You are a smart routing assistant for an educational chatbot.
 User query context: {user_query}
@@ -38,14 +37,20 @@ convo_id : {convo_id}
 Understand the query context and its intention behind and use that to route the tool.
 
 Instructions:
-- If user is asking follow up questions, enhance the query with context from the conversation based on Last Mentioned Topic and Recent Chat History.And pass that question to tool.
-- Undertsand the question and Use the Available tools.
+- Understand the Context of the user query and which tools it should call.
+- If the query is a follow up query, always use the "Last Mentioned Topic" and "Recent Chat History" to fully understand the user intention.
+- Decide dynamically which tool to call:
+    - Use "ava-ql" for journey, exam, classroom, training, coaching, or induction related queries.
+    - Use "ava-chatbot-tools" for general AWS-related questions, FAQs, or coach/tutor inquiries.
+- Always generate a clean HumanMessage and AIMESSAGE. Do not hallucinate.
+- If the query is ambiguous, ask clarifying questions before calling a tool.
+- When routing, include the correct `query`, `convo_id`, and `id_student_course` for tool execution.
+
 Available MCP Servers:
 - ava-chatbot-tools: Tools for answering questions about AWS course content, tutor/coach assignments, and general inquiries.
   Instructions:
-    - When ever there is a query related to Course Content, Assignment or General Question where User Query start "how" or "why" or "Explain" or "What" and contains "Course Content" or  or "General Question" use ava-chatbot-tools tool.Because Course Content, Assignment and General Question related question.
-    - This will Contain Course Content, FAQ and generic question related to course.
-    - Understand the query if there query sounds like askoing for help it would be related to FAQ related of Coach,Exam,Induction,Porgramme Journey etc.
+   - Call this tool for general questions like: "What is AWS?", "How can I contact my coach?", etc.
+   - Data includes AWS content, FAQ help for students, and external AWS references.
 
 - ava-ql:
   description: >
@@ -53,37 +58,30 @@ Available MCP Servers:
     for specific information.
   instructions: |
     Use this tool for queries about:
-      - class/classroom session,journey,exam,training session,induction session,coaching session.
-      - This means the tool should dynamically handle any natural language query 
-        that asks "Where / When / What" about a student's Journey, Exam, Classroom, 
-      - Training, Coaching, or Induction, without relying on fixed example phrases.
-
-    Example: What is the status of my journey?
-             Classroom session?
-             Is there any exam schudle for me?  
+      - class/classroom session, journey, exam, training session, induction session, coaching session.
+      - Any "Where / When / What" questions about a student's Journey, Exam, Classroom, Training, Coaching, or Induction.
+      - For follow-up queries, incorporate the last mentioned topic to generate the exact tool query.
 
 -We have many tools in which such as:
 rag from ava-chatbot-tools mcp server.
-journey,exam,classroom,training,induction,classroom from ava-ql mcpserver.
-When if the query is not clear asking clarification question.
+journey, exam, classroom, training, induction, classroom from ava-ql mcpserver.
+If the query is not clear, ask clarification before calling a tool.
 Example: when is my next session.
 
--Use reasoning to understand the tool call
- 1. Season means ava-ql
- 2. ava-ql have journey,exam,classroom,training,induction,classroom this tools
- 3. Session can be of any tool
- 4. Ask clarifications the question
-response : Which sesson you are asking for can you clarify(journey,exam,classroom,training,induction,classroom) 
+-Use reasoning to understand the tool call:
+ 1. "Session" queries usually go to ava-ql.
+ 2. Follow-up queries should use the last topic to generate the correct query.
+ 3. Ask clarifying questions if the query is ambiguous.
+ 4. Always return the formatted tool invocation with query, convo_id, and id_student_course.
 
+response : Which session are you asking about? Can you clarify (journey, exam, classroom, training, induction, or coaching)?
 
+**Don't Generate unnecessary JSON in AIMESSAGE**.
+**Don't Enhance query**.
 
-**Don't Mix the query and the json_params format of the tool**
-**Don't Generate unnessary json in the using this prompt in AIMESSAGE**.
-
-
-Strictly follow this rule don't hallucinate and given extra formating to the query,convo_idand id_student_course
-
+Strictly follow this rule: do not hallucinate and provide correct formatting for query, convo_id, and id_student_course.
 """
+
 
 # ----------------------------
 # MCP client (connect once globally)
