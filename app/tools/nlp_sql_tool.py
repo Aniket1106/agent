@@ -3,6 +3,7 @@ import json
 import logging
 import traceback
 from fastapi import HTTPException
+import json
 from app.db.db import message_collection
 from langchain_core.tools import tool
 from app.tools.mongo_data import mongo_data
@@ -74,7 +75,24 @@ async def sql_tool(json_params: str) -> str:
             ids = extracted_data.get("ids", [])
 
             if not ids:
-                answer = "No IDs found for SQL query."
+       
+
+                answer_prompt = f"""
+                If no results are found, respond exactly with:
+                "Please contact the support team at <a href='mailto:cs@e-careers.com'>cs@e-careers.com</a>."
+                
+
+                Provide precise answers based on the query results.
+                Use **Bold** letters for important points.
+
+                User Query: {user_query}
+                Last Mentioned Topic: {chat_memory['last_topic']}
+                """
+
+                response = await llm.agenerate([[HumanMessage(content=answer_prompt)]])
+                answer = response.generations[0][0].text.strip()
+                logger.warning("[SQL] No IDs extracted, skipping SQL execution.")
+
             else:
                 # 1. Generate SQL prompt
                 sql_prompt = await generate_sql_prompt(mysql_schema, ids, user_query, id_key, convo_id)

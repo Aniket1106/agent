@@ -160,6 +160,8 @@ async def mongo_data(id_student_course: str, user_query: str, convo_id: str) -> 
             Don't Mention Id's and Internal Field Names in the Answer.
             For Exam: If the status is "Pending" answer should be As your your current journey status you have not completed "title" please complete it to proceed further.Similaraly for other status as well.
 
+            If no results are found, respond with "No relevant information found please contact support team or [cs@e-careers.com]."
+
             User Query: {user_query}
             Date: {today_date}
             Conversation Summary: {chat_memory['summary']}

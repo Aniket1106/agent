@@ -1,210 +1,199 @@
 import asyncio
-import json
 import logging
 import warnings
-import traceback
 from typing import TypedDict, List
-from langgraph.graph import StateGraph, START
-from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage, AIMessage
-from langchain_google_genai import ChatGoogleGenerativeAI
-from app.tools.rag_tool import rag
-from app.tools.nlp_sql_tool import sql_tool
-from app.tools.chat_history import build_chat_memory,trigger_background_memory_update
-
-# ---------------------------
-# LOGGING SETUP
-# ---------------------------
-logging.basicConfig(level=logging.INFO)
+from langgraph.prebuilt import create_react_agent
+from langchain_core.messages import BaseMessage, HumanMessage
+from app.Utils.llm_chain import llm
+from langchain_mcp_adapters.client import MultiServerMCPClient
+from app.tools.chat_history import build_chat_memory, trigger_background_memory_update
+import json
+from app.db.db import message_collection
+import datetime
+logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
-warnings.filterwarnings(
-    "ignore",
-    category=UserWarning,
-    module="langchain_google_genai.chat_models"
-)
 
-# ---------------------------
-# CUSTOM STATE
-# ---------------------------
+
+# ----------------------------
+# Custom state for agent
+# ----------------------------
 class CustomState(TypedDict):
     messages: List[BaseMessage]
     convo_id: str
     id_student_course: str
 
-if not CustomState.__required_keys__:
-    logger.warning("[AGENT] CustomState is missing required keys")
+# ----------------------------
+# Router prompt template
+# ----------------------------
 
-# ---------------------------
-# TOOLS
-# ---------------------------
-tools = [rag, sql_tool]
-if not tools:
-    logger.warning("[AGENT] No tools available for routing.")
 
-# ---------------------------
-# ROUTER SYSTEM PROMPT TEMPLATE
-# ---------------------------
 ROUTER_SYSTEM_PROMPT_TEMPLATE = """
 You are a smart routing assistant for an educational chatbot.
-
-User query context:
-{user_query}
-
-Conversation Summary:
-{chat_summary}
-
-Recent Chat History:
-{chat_recent}
-
-Last Mentioned Topic:
-{chat_last_topic}
-
-Decide whether the user query should go to:
-- sql_tool: For factual student data (attendance, course progress, schedules, start/last dates, Journey , Session, Training, Class/Classroom)
-- rag: For general guidance, FAQs, conceptual questions, greetings, or any non-personalized content
-- rag: If the query is ambiguous or you are unsure for cross questioning.
+User query context: {user_query}
+Conversation Summary: {chat_summary}
+Recent Chat History: {chat_recent}
+Last Mentioned Topic: {chat_last_topic}
+id_student_course: {id_student_course}
+convo_id : {convo_id}
 
 
-Special Rule for Greetings/Thanks:
-- Always use **rag** to generate polite acknowledgments for greetings or thanks.
-- Do NOT route greetings/thanks to any other tool.
+Instructions:
+- If user is asking follow up questions, enhance the query with context from the conversation based on Last Mentioned Topic and Recent Chat History.And pass that question to tool.
+- Undertsand the question and Use the Available tools.
+Available MCP Servers:
+- ava-chatbot-tools: Tools for answering questions about course content, tutor/coach assignments, and general inquiries.
+  Instructions:
+    - When ever there is a query related to Course Content, Assignment or General Question where User Query start "how" or "why" or "Explain" or "What" and contains "Course Content" or  or "General Question" use ava-chatbot-tools tool.Because Course Content, Assignment and General Question related question.
+    - This will Contain Course Content, FAQ and generic question related to course.
+    - Understand the query if there query sounds like askoing for help it would be related to FAQ related of Coach,Exam,Induction,Porgramme Journey etc.
 
-Respond ONLY in JSON format:
-{{
-    "tool_name": "<rag|sql_tool>",
-    "tool_input": "<the user query or friendly greeting>"
-}}
+- ava-ql:
+  description: >
+    Tool for querying the journey, exam, classroom, training, coaching, and induction database 
+    for specific information.
+  instructions: |
+    Use this tool for queries about:
+      - class/classroom session,journey,exam,training session,induction session,coaching session.
+  
+     
+    This means the tool should dynamically handle any natural language query 
+    that asks "Where / When / What" about a student's Journey, Exam, Classroom, 
+    Training, Coaching, or Induction, without relying on fixed example phrases.
+
+-We have many tools in which such as:
+rag from ava-chatbot-tools mcp server.
+journey,exam,classroom,training,induction,classroom from ava-ql mcpserver.
+When if the query is not clear asking clarification question.
+Example: when is my next session.
+
+-Use reasoning to understand the tool call
+ 1. Season means ava-ql
+ 2. ava-ql have journey,exam,classroom,training,induction,classroom this tools
+ 3. Session can be of any tool
+ 4. Ask clarifications the question
+
+ response : Which sesson you are asking for can you clarify(journey,exam,classroom,training,induction,classroom) 
 
 
-Additional Instructions:
-- If the user provides clarification during cross questioning, re-evaluate and choose the tool based on clarified intent.
-- Always Understand the question does it require chat_history for context or not.
-- Don't Assume ever question might be a fallback or follow-up questions.
+
+**Don't Mix the query and the json_params format of the tool**
+
+
+Strictly follow this rule don't hallucinate and given extra formating to the query,convo_idand id_student_course
+
 """
 
+# ----------------------------
+# MCP client (connect once globally)
+# ----------------------------
+mcp_client = MultiServerMCPClient({
+    "ava-chatbot-tools": {
+        "url": "http://127.0.01:8002/mcp",
+        "transport": "streamable_http"   
+    },
 
-# ---------------------------
-# CALL MODEL & EXECUTE TOOL
-# ---------------------------
-async def call_model(state: CustomState):
+    "ava-ql": {
+        "url": "http://127.0.01:8003/mcp",
+        "transport": "streamable_http"
+    }
+})
+
+# ----------------------------
+# Lazy-load agent
+# ----------------------------
+_agent = None
+
+async def get_agent():
+    global _agent
+    if _agent is None:
+        try:
+            # Get tools from MCP client
+            tools = await mcp_client.get_tools()
+
+            
+            _agent = create_react_agent(llm, tools)
+            
+        except Exception as e:
+            logger.exception("❌ Error creating agent with MCP tools")
+            # Fallback: create agent without tools
+            _agent = create_react_agent(llm)
+            
+    return _agent
+
+# ----------------------------
+# Run agent: Let LangGraph handle tool routing
+# ----------------------------
+async def run_agent(query: str, convo_id: str, id_student_course: str):
     try:
-        messages = state.get("messages", [])
-
-        # --- Build chat memory ---
-        chat_memory = await build_chat_memory(state["convo_id"])
-        if not chat_memory:
-            logger.error(f"Chat memory failed for convo_id {state['convo_id']}")
-
-        # --- Inject chat memory into router prompt ---
-        router_prompt = ROUTER_SYSTEM_PROMPT_TEMPLATE.format(
-            user_query=messages[-1].content,   # last human query
-            chat_summary=chat_memory["summary"],
-            chat_recent=chat_memory["recent"],
-            chat_last_topic=chat_memory["last_topic"]
+        agent = await get_agent()
+        chat_history = await build_chat_memory(convo_id) 
+        
+        # Create the routing prompt with context
+        routing_prompt = ROUTER_SYSTEM_PROMPT_TEMPLATE.format(
+            user_query=query,
+            chat_summary=chat_history.get("summary", ""),
+            chat_recent=chat_history.get("recent", ""),
+            chat_last_topic=chat_history.get("last_topic", ""),  
+            convo_id=convo_id,
+            id_student_course=id_student_course
         )
-        trigger_background_memory_update(state["convo_id"])
-        if not state.get("convo_id"):
-            logger.error(f"Chat memory update failed for convo_id {state['convo_id']}")
+     
 
-        system_message = SystemMessage(content=router_prompt)
+        logger.debug(f"📤 Sending query to agent: {query}")
+        logger.debug(f"📤 Context: convo_id={convo_id}, id_student_course={id_student_course}")
 
-        if not messages or not isinstance(messages[0], SystemMessage):
-            messages = [system_message] + messages
-
-        if not any(isinstance(m, HumanMessage) and m.content.strip() for m in messages):
-            return {"messages": [], "tool_result": None, "routing_decision": None}
-
-        # --- Initialize Gemini model ---
-        model = ChatGoogleGenerativeAI(
-            model="gemini-2.0-flash-exp",
-            temperature=0.7,
-            convert_system_message_to_human=True,
-            max_tokens=3072,
-            max_retries=0
-        )
-
-        # --- Call Gemini ---
-        response = await model.ainvoke(messages)
-        if not response:
-            logger.warning("Model response is empty.")
-            return {
-                "messages": [AIMessage(content="Technical issue, please contact support.")],
-                "tool_result": None,
-                "routing_decision": None
-            }
-
-        # --- Clean JSON string ---
-        content_str = response.content.strip()
-        if content_str.startswith("```json"):
-            content_str = content_str[len("```json"):].strip()
-        elif content_str.startswith("```"):
-            content_str = content_str[3:].strip()
-        if content_str.endswith("```"):
-            content_str = content_str[:-3].strip()
-
-        # --- Parse JSON ---
-        try:
-            data = json.loads(content_str)
-            tool_name = data.get("tool_name")
-            tool_input = data.get("tool_input")
-        except Exception as e:
-            logger.warning(f"Failed to parse model JSON: {e}")
-            return {
-                "messages": [AIMessage(content="Technical issue, please contact support.")],
-                "tool_result": None,
-                "routing_decision": None
-            }
-
-        # --- Wrap tool payload ---
-        tool_input_payload = json.dumps({
-            "convo_id": state.get("convo_id"),
-            "id_student_course": state.get("id_student_course"),
-            "query_input": tool_input
-        })
-
-        # --- Find & call tool ---
-        tool_func = next((t for t in tools if t.name == tool_name), None)
-        if not tool_func:
-            logger.info(f"Tool '{tool_name}' not found, using 'rag' as fallback.")
-            tool_func = rag
-
-        if not tool_input:
-            logger.warning("Empty tool_input for tool call")
-
-        try:
-            if hasattr(tool_func, "ainvoke") and asyncio.iscoroutinefunction(tool_func.ainvoke):
-                tool_output = await tool_func.ainvoke(tool_input_payload)
-            else:
-                tool_output = await asyncio.to_thread(tool_func, tool_input_payload)
-        except Exception as e:
-            logger.error(f"Error executing tool '{tool_name}': {e}")
-            return {
-                "messages": [AIMessage(content="Technical issue, please contact support.")],
-                "tool_result": None,
-                "routing_decision": tool_name
-            }
-
-        return {
-            "messages": [AIMessage(content=str(tool_output))],
-            "tool_result": str(tool_output),
-            "routing_decision": tool_name
+        # Create initial state with the user message
+        initial_state = {
+            "messages": [
+                HumanMessage(content=(
+                    f"prompt:{routing_prompt}\n"
+                    f"query: {query}\n"
+                    f"id_student_course: {id_student_course}\n"
+                    f"convo_id: {convo_id}"
+                ))
+            ],
         }
 
+        # Let the agent handle tool selection and execution
+        result = await agent.ainvoke(initial_state)
+
+        # Process the result as needed
+        logger.debug(f"📥 Received result from agent: {result}")
+
+        if "messages" in result and result["messages"]:
+            final_message = result["messages"][-1]
+
+            if hasattr(final_message, 'content'):
+                content = final_message.content
+                try:
+                    # Handle clarifications
+                    parsed = json.loads(content)
+                    if "clarifications" in parsed:
+                        logger.debug("⚠️ Agent requested clarification options")
+
+                        await message_collection.insert_one({
+                            "convo_id": convo_id,
+                            "id_student_course": id_student_course,
+                            "role": "assistant",
+                            "message": json.dumps(parsed),
+                            "timestamp": datetime.datetime.utcnow()
+                        })
+                        return {"clarifications": parsed["clarifications"]}
+                except Exception:
+                    # Not JSON clarifications → probably tool output or plain text
+                    pass
+
+                # 💾 Save assistant/tool output (whatever content is)
+                await message_collection.insert_one({
+                    "convo_id": convo_id,
+                    "id_student_course": id_student_course,
+                    "role": "assistant",
+                    "message": content,
+                    "timestamp": datetime.datetime.utcnow()
+                })
+                logger.debug(f"🤖 Assistant/tool message saved: {content}")
+
+                return content
     except Exception as e:
-        logger.error("Exception in call_model")
-        logger.error(traceback.format_exc())
-        return {
-            "messages": [AIMessage(content="Technical issue, please contact support.")],
-            "tool_result": None,
-            "routing_decision": None
-        }
-
-# ---------------------------
-# WORKFLOW
-# ---------------------------
-workflow = StateGraph(CustomState)
-workflow.add_node("agent", call_model, is_async=True)
-workflow.add_edge(START, "agent")
-app = workflow.compile()
-
-if not app:
-    logger.warning("Workflow compilation failed.")
+        logger.exception("❌ Error in run_agent")
+        return f"Error processing query: {str(e)}"
