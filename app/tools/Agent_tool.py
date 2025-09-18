@@ -41,7 +41,7 @@ Instructions:
 - If the query is a follow up query, always use the "Last Mentioned Topic" and "Recent Chat History" to fully understand the user intention.
 - Decide dynamically which tool to call:
     - Use "ava-ql" for journey, exam, classroom, training, coaching, or induction related queries.
-    - Use "ava-chatbot-tools" for general AWS-related questions, FAQs, or coach/tutor inquiries.
+    - Use "ava-chatbot-tools" for general AWS services related questions, FAQs, or coach/tutor inquiries.
 - Always generate a clean HumanMessage and AIMESSAGE. Do not hallucinate.
 - If the query is ambiguous, ask clarifying questions before calling a tool.
 - When routing, include the correct `query`, `convo_id`, and `id_student_course` for tool execution.
@@ -74,7 +74,8 @@ Example: when is my next session.
  3. Ask clarifying questions if the query is ambiguous.
  4. Always return the formatted tool invocation with query, convo_id, and id_student_course.
 
-response : Which session are you asking about? Can you clarify (journey, exam, classroom, training, induction, or coaching)?
+  
+only when user ask for session but doesn't tell which session response : Which session are you asking about? Can you clarify (classroom, training, induction, or coaching)?
 
 **Don't Generate unnecessary JSON in AIMESSAGE**.
 **Don't Enhance query**.

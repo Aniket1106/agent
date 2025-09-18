@@ -97,16 +97,10 @@ async def build_chat_memory(convo_id: str, chunk_size: int = 10, recent_window: 
     # Last mentioned topic extraction
     last_topic = "Unknown"
     try:
-        dialogue_text = "\n".join([f"{m['role'].capitalize()}: {m['message']}" for m in recent_msgs])
-        topic_prompt = f"""
-From the following recent dialogue, extract the **last mentioned AWS service or technical topic**.
-If nothing relevant is found, return "Unknown".
-
-Dialogue:
-{dialogue_text}
-"""
-        response = await llm.agenerate([[HumanMessage(content=topic_prompt)]])
-        last_topic = response.generations[0][0].text.strip()
+        # Find the last user message in the conversation
+        user_msgs = [m["message"] for m in reversed(messages) if m["role"] == "user"]
+        if user_msgs:
+            last_topic = user_msgs[0]  # most recent user message
     except Exception as e:
         logger.error(f"Error extracting last topic: {e}")
 
