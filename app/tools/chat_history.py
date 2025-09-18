@@ -95,12 +95,17 @@ async def build_chat_memory(convo_id: str, chunk_size: int = 10, recent_window: 
     recent_dialogue = "\n".join([f" {m['role'].capitalize()}: {m['message']}" for m in recent_msgs])
 
     # Last mentioned topic extraction
+        # Last mentioned topic extraction
     last_topic = "Unknown"
     try:
-        # Find the last user message in the conversation
+        # Find all user messages (latest first because of reversed)
         user_msgs = [m["message"] for m in reversed(messages) if m["role"] == "user"]
+
         if user_msgs:
-            last_topic = user_msgs[0]  # most recent user message
+            if len(user_msgs) > 1:
+                last_topic = user_msgs[1]  # second most recent user message
+            else:
+                last_topic = user_msgs[0]  # fallback: only one user message exists
     except Exception as e:
         logger.error(f"Error extracting last topic: {e}")
 

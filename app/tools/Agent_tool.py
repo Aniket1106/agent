@@ -61,6 +61,7 @@ Available MCP Servers:
       - class/classroom session, journey, exam, training session, induction session, coaching session.
       - Any "Where / When / What" questions about a student's Journey, Exam, Classroom, Training, Coaching, or Induction.
       - For follow-up queries, incorporate the last mentioned topic to generate the exact tool query.
+      -class and classroom are same.
 
 -We have many tools in which such as:
 rag from ava-chatbot-tools mcp server.
@@ -89,12 +90,12 @@ Strictly follow this rule: do not hallucinate and provide correct formatting for
 # ----------------------------
 mcp_client = MultiServerMCPClient({
     "ava-chatbot-tools": {
-        "url": "http://127.0.0.1:8002/mcp",
+        "url": "http://ava-mcp:8002/mcp",
         "transport": "streamable_http"   
     },
 
     "ava-ql": {
-        "url": "http://127.0.0.1:8003/mcp",
+        "url": "http://ava-ql:8003/mcp",
         "transport": "streamable_http"
     }
 })
