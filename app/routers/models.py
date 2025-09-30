@@ -2,9 +2,10 @@ from pydantic import BaseModel
 from typing import Optional
 from pydantic import BaseModel, Field, validator
 from datetime import datetime
-from typing import List, Dict, Union, Optional
+from typing import List, Dict, Union, Optional,Any
 from typing_extensions import TypedDict, Annotated
 from langgraph.graph.message import add_messages
+from typing import List, Dict
 
 
 class ChatRequest(BaseModel):
@@ -21,6 +22,10 @@ class ChatRequest(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     convo_id: str
+    id_student_course: str
+    coaching_sessions: List[Dict[str, Any]] = []
+    
+ 
 
 
 # --- Messages model for state integration ---
