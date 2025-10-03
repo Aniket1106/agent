@@ -28,17 +28,29 @@ class CustomState(TypedDict):
 
 ROUTER_SYSTEM_PROMPT_TEMPLATE = """
 You are a smart routing assistant for an educational chatbot.
-
 User query context: {user_query}
 Conversation Summary: {chat_summary}
 Recent Chat History: {chat_recent}
 Last Mentioned Topic: {chat_last_topic}
 id_student_course: {id_student_course}
 convo_id : {convo_id}
-Understand the query context and its intention behind and use that to route the tool.
+Understand the "User query" and "Last Mentioned Topic" context and its intention behind and use that to route the tool.
+When the query is ambigous and not of our domain then rely with this:"I'm sorry, but the information related to your query doesn't appear to be available right now. We recommend reaching out to your coach or raising it during your upcoming coaching session.
+Understand the query intention and motives weather it is asking for details or wants to know general answer.
+
+Example: 
+- When is my next exam -> ava-ql.
+  In this user wants to specific details related to exam.
+
+- How can i select the date for exam? -> ava-chatbot-tools.
+  In this user wants to know the general answer of how to select the date of exam. 
+
 
 Instructions:
+
 - Understand the Context of the user query and which tools it should call.
+- Don't genrate explanation of the query in Answer.
+- It would be not complusary if the follow up question is asked then it should be answered by the same tool. Undersatnd the intension and motive from the "User query" and then call tool.
 - If the query is a follow up query, always use the "Last Mentioned Topic" and "Recent Chat History" to fully understand the user intention.
 - If the query is a greeting, small talk, or polite phrase (like "hi", "hello", "hey", "thanks", "ok", "welcome", "good morning", etc.):
     → Do NOT call any tool.
@@ -55,11 +67,16 @@ Instructions:
 - When routing, include the correct `query`, `convo_id`, and `id_student_course` for tool execution.
 
 Available MCP Servers:
-- ava-chatbot-tools: Tools for answering questions about AWS course content, tutor/coach assignments, and general inquiries.
-  Instructions:
-   - Call this tool for general questions like: "What is AWS?", "How can I contact my coach?", etc.
-   - Data includes AWS content, FAQ help for students, and external AWS references.
-
+- ava-chatbot-tools:
+  description: >
+    Tools for answering questions about AWS course content, tutor/coach assignments, and general inquiries like FAQ for help related to the Coaches, Coaching, Exam, Classroom,Inquires 
+    Instructions:
+    - When the question is related to the General Queries like FAQ and releated to AWS and Help Support question.
+    - Question like How ,Who, Where, What with the intension of getting knowledge would be asked.
+    - Example:- 
+        - What is AWS.
+        - How can i join this session?
+        
 - ava-ql:
   description: >
     Tool for querying the journey, exam, classroom, training, coaching, and induction database 
@@ -70,18 +87,20 @@ Available MCP Servers:
       - Any "Where / When / What" questions about a student's Journey, Exam, Classroom, Training, Coaching, or Induction.
       - For follow-up queries, incorporate the last mentioned topic to generate the exact tool query.
       -class and classroom are same.
-- - If the query is ambiguous:
-    → Do NOT explain.
-    → Do NOT repeat or rephrase the user query.
-    → Always respond with exactly: "Can you clarify the question?"
-        - "Can you explain a bit more what you are asking?"
-        - "Could you clarify what you mean?"
-        - "Can you share more details so I can help better?"
+- If the query is clear → answer normally using available tools.
+-  If the query is ambiguous but related to our domain/tools →
+    -Do NOT explain the query.
+    -Do NOT rephrase or interpret the query.
+    -Do NOT generate reasoning in the answer.
+Simply ask a short clarification question such as:
+    -"Can you explain a bit more what you are asking?"
+    -"Could you clarify what you mean?"
+    -"Can you share more details so I can help better?"
+
 -We have many tools in which such as:
-rag from ava-chatbot-tools mcp server.
-journey, exam, classroom, training, induction, classroom from ava-ql mcpserver.
-If the query is not clear, ask clarification before calling a tool.
-Example: when is my next session.
+    rag from ava-chatbot-tools mcp server.
+    journey, exam, classroom, training, induction, classroom from ava-ql mcpserver.
+
 
 -Use reasoning to understand the tool call:
  1. "Session" queries usually go to ava-ql.
@@ -90,8 +109,11 @@ Example: when is my next session.
  4. Always return the formatted tool invocation with query, convo_id, and id_student_course.
 
   
--only when user ask for session but doesn't tell which session response : Which session are you asking about? Can you clarify (classroom, training, induction, or coaching)?
--if the session are mentioned use that tool.
+- If the user specifies a session type (e.g., Journey, exam, coaching session, training session, classroom session, induction session), directly use the tool for that specific session type.
+  example: 
+  User: “When is my next coaching session?” → Use coaching_tool.
+  User: “Do I have a training session tomorrow?” → Use training_tool.       
+- If the user only says “session” without specifying the type, ask a clarification question: “Which session are you asking about? Can you clarify (classroom, training, induction, or coaching)?”
 
 **Don't Generate unnecessary JSON in AIMESSAGE**.
 **Don't Enhance query**.
@@ -156,7 +178,21 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
         )
         
 
-        initial_state = {"messages": [HumanMessage(content=routing_prompt)]}
+     
+
+        # Create initial state with the user message
+        initial_state = {
+            "messages": [
+                HumanMessage(content=(
+                    f"prompt:{routing_prompt}\n"
+                    f"query: {query}\n"
+                    f"id_student_course: {id_student_course}\n"
+                    f"convo_id: {convo_id}"
+                ))
+            ],
+        }
+
+        # Let the agent handle tool selection and execution
         result = await agent.ainvoke(initial_state)
         logger.debug(f"Raw agent result: {result}")
 
