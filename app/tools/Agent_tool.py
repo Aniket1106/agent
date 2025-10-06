@@ -177,9 +177,6 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
             convo_id=convo_id,
             id_student_course=id_student_course
         )
-        
-
-     
 
         # Create initial state with the user message
         initial_state = {
@@ -205,39 +202,8 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
             content = getattr(msg, "content", "")
             logger.debug(f"Processing message content: {content} (type: {type(content)})")
 
-        if isinstance(msg, ToolMessage):
-            try:
-                # Clean up JSON if wrapped in ```json ... ```
-                cleaned = content.strip()
-                if cleaned.startswith("```"):
-                    cleaned = re.sub(r"^```(json)?", "", cleaned, flags=re.IGNORECASE).strip("` \n")
-                    cleaned = cleaned.strip()
-
-                # Attempt to parse JSON
-                parsed = json.loads(cleaned)
-
-                # Handle nested JSON (stringified JSON inside JSON)
-                if isinstance(parsed, str):
-                    parsed = json.loads(parsed)
-
-                answer = parsed.get("answer", answer)
-                coaching_sessions = parsed.get("coaching_sessions", coaching_sessions)
-
-                logger.info(f"✅ Extracted from ToolMessage JSON - answer: {answer}, coaching_sessions: {coaching_sessions}")
-
-            except json.JSONDecodeError as e:
-                logger.warning(f"⚠️ ToolMessage not valid JSON, fallback to plain text. Error: {e}")
-                answer = content
-            except Exception as e:
-                logger.exception(f"❌ Unexpected error parsing ToolMessage: {e}")
-                answer = content
-
-        elif getattr(msg, "__class__", None).__name__ == "AIMessage":
-            if isinstance(content, dict):
-                answer = content.get("answer", answer)
-                coaching_sessions = content.get("coaching_sessions", coaching_sessions)
-                logger.info(f"✅ Extracted from AIMessage dict - answer: {answer}, coaching_sessions: {coaching_sessions}")
-            elif isinstance(content, str):
+            # Handle ToolMessage
+            if isinstance(msg, ToolMessage):
                 try:
                     cleaned = content.strip()
                     if cleaned.startswith("```"):
@@ -245,17 +211,54 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
                         cleaned = cleaned.strip()
 
                     parsed = json.loads(cleaned)
-                    answer = parsed.get("answer", answer)
-                    coaching_sessions = parsed.get("coaching_sessions", coaching_sessions)
-                    logger.info(f"✅ Extracted from AIMessage JSON string - answer: {answer}, coaching_sessions: {coaching_sessions}")
+                    if isinstance(parsed, str):
+                        parsed = json.loads(parsed)
 
-                except json.JSONDecodeError:
+                    # Extract answer and coaching_sessions if present
+                    answer = parsed.get("answer", answer)
+                    coaching_sessions_from_tool = parsed.get("coaching_sessions", [])
+                    if coaching_sessions_from_tool:
+                        coaching_sessions.extend(coaching_sessions_from_tool)
+
+                    logger.info(f"✅ Extracted from ToolMessage JSON - answer: {answer}, coaching_sessions: {coaching_sessions}")
+
+                except json.JSONDecodeError as e:
+                    logger.warning(f"⚠️ ToolMessage not valid JSON, fallback to plain text. Error: {e}")
                     answer = content
-                    logger.warning(f"Content is plain string, using as answer: {answer}")
+                except Exception as e:
+                    logger.exception(f"❌ Unexpected error parsing ToolMessage: {e}")
+                    answer = content
+
+            # Handle AIMessage
+            elif getattr(msg, "__class__", None).__name__ == "AIMessage":
+                if isinstance(content, dict):
+                    answer = content.get("answer", answer)
+                    coaching_sessions_from_ai = content.get("coaching_sessions", [])
+                    if coaching_sessions_from_ai:
+                        coaching_sessions.extend(coaching_sessions_from_ai)
+                    logger.info(f"✅ Extracted from AIMessage dict - answer: {answer}, coaching_sessions: {coaching_sessions}")
+                elif isinstance(content, str):
+                    try:
+                        cleaned = content.strip()
+                        if cleaned.startswith("```"):
+                            cleaned = re.sub(r"^```(json)?", "", cleaned, flags=re.IGNORECASE).strip("` \n")
+                            cleaned = cleaned.strip()
+
+                        parsed = json.loads(cleaned)
+                        answer = parsed.get("answer", answer)
+                        coaching_sessions_from_ai = parsed.get("coaching_sessions", [])
+                        if coaching_sessions_from_ai:
+                            coaching_sessions.extend(coaching_sessions_from_ai)
+                        logger.info(f"✅ Extracted from AIMessage JSON string - answer: {answer}, coaching_sessions: {coaching_sessions}")
+
+                    except json.JSONDecodeError:
+                        answer = content
+                        logger.warning(f"Content is plain string, using as answer: {answer}")
+
         # Save assistant/tool output to DB
         await message_collection.insert_one({
             "convo_id": convo_id,
-            "id_student_course": id_student_course,
+            "id_student_course": id_student_course, 
             "role": "assistant",
             "message": json.dumps({"answer": answer, "coaching_sessions": coaching_sessions}),
             "timestamp": datetime.utcnow()
