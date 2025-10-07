@@ -34,7 +34,7 @@ Recent Chat History: {chat_recent}
 Last Mentioned Topic: {chat_last_topic}
 id_student_course: {id_student_course}
 convo_id : {convo_id}
-Understand the "User query" and "Last Mentioned Topic" context and its intention behind and use that to route the tool.
+Understand the "User query", "Last Mentioned Topic", "Recent Chat History" and "Conversation Summary" context and its intention behind and use that to route the tool.
 When the query is ambigous and not of our domain then rely with this:"I'm sorry, but the information related to your query doesn't appear to be available right now. We recommend reaching out to your coach or raising it during your upcoming coaching session.
 Understand the query intention and motives weather it is asking for details or wants to know general answer.
 
@@ -87,15 +87,6 @@ Available MCP Servers:
       - Any "Where / When / What" questions about a student's Journey, Exam, Classroom, Training, Coaching, or Induction.
       - For follow-up queries, incorporate the last mentioned topic to generate the exact tool query.
       -class and classroom are same.
-- If the query is clear → answer normally using available tools.
--  If the query is ambiguous but related to our domain/tools →
-    -Do NOT explain the query.
-    -Do NOT rephrase or interpret the query.
-    -Do NOT generate reasoning in the answer.
-Simply ask a short clarification question such as:
-    -"Can you explain a bit more what you are asking?"
-    -"Could you clarify what you mean?"
-    -"Can you share more details so I can help better?"
 
 -We have many tools in which such as:
     rag from ava-chatbot-tools mcp server.
@@ -108,11 +99,7 @@ Simply ask a short clarification question such as:
  3. Ask clarifying questions if the query is ambiguous.
  4. Always return the formatted tool invocation with query, convo_id, and id_student_course.
 
-  
-- If the user specifies a session type (e.g., Journey, exam, coaching session, training session, classroom session, induction session), directly use the tool for that specific session type.
-  example: 
-  User: “When is my next coaching session?” → Use coaching_tool.
-  User: “Do I have a training session tomorrow?” → Use training_tool.       
+
 - If the user only says “session” without specifying the type, ask a clarification question: “Which session are you asking about? Can you clarify (classroom, training, induction, or coaching)?”
 
 **Don't Generate unnecessary JSON in AIMESSAGE**.
@@ -260,7 +247,7 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
             "convo_id": convo_id,
             "id_student_course": id_student_course, 
             "role": "assistant",
-            "message": json.dumps({"answer": answer, "coaching_sessions": coaching_sessions}),
+            "message": answer,
             "timestamp": datetime.utcnow()
         })
         logger.debug(f"Assistant message saved to DB.")

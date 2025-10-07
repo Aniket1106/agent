@@ -17,7 +17,8 @@ load_dotenv()
 # ✅ Initialize the LLM with env-provided API key
 llm = ChatGoogleGenerativeAI(
     model="gemini-2.0-flash",
-    temperature=0.7,
+    temperature=0.3,
+    top_p = 0.8,
     google_api_key=os.getenv("GOOGLE_API_KEY"),
     model_kwargs={"enable_search": True}
 
