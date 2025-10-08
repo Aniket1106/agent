@@ -100,8 +100,8 @@ Available MCP Servers:
  3. Always return the formatted tool invocation with query, convo_id, and id_student_course.
 
 
-- If the user only says “session” without specifying the type, ask a clarification question: “Which session are you asking about? Can you clarify (classroom, training, induction, or coaching)?”
-
+-If the user only says “session” without specifying the type, ask a clarification question: “Which session are you asking about? Can you clarify (classroom, training, induction, or coaching)?”
+ Example: When is/was my next/upcoming/last/previous session?
 **Don't Generate unnecessary JSON in AIMESSAGE**.
 **Don't Enhance query**.
 **Don't format answer in json**.
