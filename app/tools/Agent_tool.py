@@ -10,7 +10,7 @@ from app.tools.chat_history import build_chat_memory
 import json,re
 from app.db.db import message_collection
 from datetime import datetime
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 
@@ -37,6 +37,7 @@ convo_id : {convo_id}
 Understand the "User query", "Last Mentioned Topic", "Recent Chat History" and "Conversation Summary" context and its intention behind and use that to route the tool.
 When the query is ambigous and not of our domain then rely with this:"I'm sorry, but the information related to your query doesn't appear to be available right now. We recommend reaching out to your coach or raising it during your upcoming coaching session.
 Understand the query intention and motives weather it is asking for details or wants to know general answer.
+Focus on keywords and understand with the intention
 
 Example: 
 - When is my next exam -> ava-ql.
@@ -96,8 +97,7 @@ Available MCP Servers:
 -Use reasoning to understand the tool call:
  1. "Session" queries usually go to ava-ql.
  2. Follow-up queries should use the last topic to generate the correct query.
- 3. Ask clarifying questions if the query is ambiguous.
- 4. Always return the formatted tool invocation with query, convo_id, and id_student_course.
+ 3. Always return the formatted tool invocation with query, convo_id, and id_student_course.
 
 
 - If the user only says “session” without specifying the type, ask a clarification question: “Which session are you asking about? Can you clarify (classroom, training, induction, or coaching)?”
@@ -132,20 +132,19 @@ _agent = None
 
 async def get_agent():
     global _agent
-    if _agent is None:
-        try:
-            # Get tools from MCP client
-            tools = await mcp_client.get_tools()
-
-            
-            _agent = create_react_agent(llm, tools)
-            
-        except Exception as e:
-            logger.exception("❌ Error creating agent with MCP tools")
-            # Fallback: create agent without tools
-            _agent = create_react_agent(llm,tools)
-            
-    return _agent
+    try:
+        # Simple ping to check agent health
+        if _agent is not None:
+            return _agent
+        # If _agent is None or invalid, recreate it
+        tools = await mcp_client.get_tools()
+        _agent = create_react_agent(llm, tools)
+        return _agent
+    except Exception as e:
+        logger.warning("Agent stale or tools disconnected, recreating...")
+        tools = await mcp_client.get_tools()
+        _agent = create_react_agent(llm, tools)
+        return _agent
 ## Run agent: Let LangGraph handle tool routing
 ## Run agent: Let LangGraph handle tool routing
 async def run_agent(query: str, convo_id: str, id_student_course: str):

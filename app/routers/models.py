@@ -8,6 +8,9 @@ from langgraph.graph.message import add_messages
 from typing import List, Dict
 
 
+
+
+
 class ChatRequest(BaseModel):
     query: str
     id_student_course: str
