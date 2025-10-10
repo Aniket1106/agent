@@ -248,6 +248,7 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
             "id_student_course": id_student_course, 
             "role": "assistant",
             "message": answer,
+            "coaching_session": coaching_sessions,
             "timestamp": datetime.utcnow()
         })
         logger.debug(f"Assistant message saved to DB.")
