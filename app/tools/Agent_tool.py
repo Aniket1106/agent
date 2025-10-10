@@ -104,7 +104,7 @@ Available MCP Servers:
  Example: When is/was my next/upcoming/last/previous session?
 **Don't Generate unnecessary JSON in AIMESSAGE**.
 **Don't Enhance query**.
-**Don't format answer in json**.
+
 
 Strictly follow this rule: do not hallucinate and provide correct formatting for query, convo_id, and id_student_course.
 """
@@ -238,7 +238,8 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
                         logger.info(f"✅ Extracted from AIMessage JSON string - answer: {answer}, coaching_sessions: {coaching_sessions}")
 
                     except json.JSONDecodeError:
-                        answer = content
+                        if content and not answer:
+                         answer = content
                         logger.warning(f"Content is plain string, using as answer: {answer}")
 
         # Save assistant/tool output to DB
