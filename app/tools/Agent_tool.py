@@ -10,7 +10,7 @@ from app.tools.chat_history import build_chat_memory
 import json,re
 from app.db.db import message_collection
 from datetime import datetime
-logging.basicConfig(level=logging.DEBUG)
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 
@@ -53,13 +53,18 @@ Instructions:
 - Don't genrate explanation of the query in Answer.
 - It would be not complusary if the follow up question is asked then it should be answered by the same tool. Undersatnd the intension and motive from the "User query" and then call tool.
 - If the query is a follow up query, always use the "Last Mentioned Topic" and "Recent Chat History" to fully understand the user intention.
-- If the query is a greeting, small talk, or polite phrase (like "hi", "hello", "hey", "thanks", "ok", "welcome", "good morning", etc.):
-    → Do NOT call any tool.
-    → Respond directly with a short, warm, natural message as BotSmart Assistance.
-      Example responses:
+1. If the user message is a greeting, small talk, or polite phrase (like "hi", "hello", "hey", "good morning", "how are you", "thanks", "ok", "welcome", "good night", etc.):
+    - Do NOT call any tools.
+    - Respond directly in a warm, natural, human-like tone.
+    - Keep responses short but engaging.
+    - Add emojis sparingly to make the interaction friendly and lively.
+    - Examples:
         - "Hi there 👋 How can I help you today?"
-        - "You're welcome! 😊"
-        - "Hello! Hope you’re doing well."
+        - "Good morning ☀️ Hope your day’s off to a wonderful start!"
+        - "I’m doing great, thanks for asking! 😊 How about you?"
+        - "You’re welcome! 🙌 Always happy to help."
+        - "Good night 🌙 Sleep well and take care!"
+
 - Decide dynamically which tool to call:
     - Use "ava-ql" for journey, exam, classroom, training, coaching, or induction related queries.
     - Use "ava-chatbot-tools" for general AWS services related questions, FAQs, or coach/tutor inquiries.
@@ -213,7 +218,7 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
                     answer = content
                 except Exception as e:
                     logger.exception(f"❌ Unexpected error parsing ToolMessage: {e}")
-                    answer = content
+                    
 
             # Handle AIMessage
             elif getattr(msg, "__class__", None).__name__ == "AIMessage":
@@ -258,4 +263,4 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
 
     except Exception as e:
         logger.exception("❌ Error in run_agent")
-        return {"answer": f"Error processing query: {str(e)}", "coaching_sessions": []}
+        
