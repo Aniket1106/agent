@@ -8,9 +8,12 @@ from app.Utils.llm_chain import llm
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from app.tools.chat_history import build_chat_memory
 import json,re
-from app.db.db import message_collection
+from couchbase.exceptions import CouchbaseException
+from app.Utils.couchbase_db import message_collection
+import uuid
+
 from datetime import datetime
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 
@@ -89,11 +92,12 @@ Available MCP Servers:
   description: >
     Tools for answering questions about AWS course content, tutor/coach assignments, and general inquiries like FAQ for help related to the Coaches, Coaching, Exam, Classroom,Inquires 
     Instructions:
-    - When the question is related to the General Queries like FAQ and releated to AWS and Help Support question.
+    - When the question is related to the General Queries like FAQ and releated to AWS, Summary of chat and Help Support question.
     - Question like How ,Who, Where, What with the intension of getting knowledge would be asked.
     - Example:- 
         - What is AWS.
         - How can i join this session?
+        - Give me the summary of our chat.
         
 - ava-ql:
   description: >
@@ -260,15 +264,28 @@ async def run_agent(query: str, convo_id: str, id_student_course: str):
                         logger.warning(f"Content is plain string, using as answer: {answer}")
 
         # Save assistant/tool output to DB
-        await message_collection.insert_one({
-            "convo_id": convo_id,
-            "id_student_course": id_student_course, 
-            "role": "assistant",
-            "message": answer,
-            "coaching_session": coaching_sessions,
-            "timestamp": datetime.utcnow()
-        })
-        logger.debug(f"Assistant message saved to DB.")
+        try:
+            # Create document
+            doc = {
+                "convo_id": convo_id,
+                "id_student_course": id_student_course,
+                "role": "assistant",
+                "message": answer,
+                "coaching_session": coaching_sessions,
+                "timestamp": datetime.utcnow().isoformat()
+            }
+
+            # Insert into Couchbase (auto-generate key)
+            message_collection.insert(str(uuid.uuid4()), doc)
+
+            logger.debug("✅ Assistant message saved to Couchbase.")
+            logger.debug(f"Returning answer: {answer}, coaching_sessions: {coaching_sessions}")
+
+            return {"answer": answer, "coaching_sessions": coaching_sessions}
+
+        except CouchbaseException as e:
+            logger.error(f"❌ Failed to insert assistant message into Couchbase: {e}")
+
 
         logger.debug(f"Returning answer: {answer}, coaching_sessions: {coaching_sessions}")
         return {"answer": answer, "coaching_sessions": coaching_sessions}
