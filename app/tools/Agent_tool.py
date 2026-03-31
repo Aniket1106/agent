@@ -136,12 +136,12 @@ Strictly follow this rule: do not hallucinate and provide correct formatting for
 # ----------------------------
 mcp_client = MultiServerMCPClient({
     "ava-chatbot-tools": {
-        "url": "http://ava-mcp:8002/mcp",
+        "url": "http://rag:8002/mcp",
         "transport": "streamable_http"   
     },
 
     "ava-ql": {
-        "url": "http://ava-ql:8003/mcp",
+        "url": "http://sql:8003/mcp",
         "transport": "streamable_http"
     }
 })

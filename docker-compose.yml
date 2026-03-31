@@ -18,8 +18,8 @@ services:
       --ssl-keyfile ${SSL_KEYFILE}
       --ssl-certfile ${SSL_CERTFILE}
     depends_on:
-      - ava-ql
-      - ava-mcp
+      - sql
+      - rag
     networks:
       - chatnet
  
@@ -27,7 +27,7 @@ services:
     build:
       context: ../ava-chatbot-mcp-sql
       dockerfile: Dockerfile
-    container_name: ava-ql
+    container_name: sql
     ports:
       - "8003:8003"
     env_file:
@@ -39,7 +39,7 @@ services:
     build:
       context: ../ava-chatbot-mcp-rag
       dockerfile: Dockerfile
-    container_name: ava-mcp
+    container_name: rag
     ports:
       - "8002:8002"
     env_file:
